@@ -1,0 +1,19 @@
+name: PL_WEB_CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci # exact versions from package-lock.json
+      - run: npm run lint
+      - run: npm run typecheck # next typegen (route types) + tsc
+      - run: npm test # vitest unit tests
+      - run: npm run build # src/contracts/generated.ts is committed, so no contracts repo is needed here
