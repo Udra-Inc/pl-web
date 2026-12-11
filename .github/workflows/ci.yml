@@ -1,0 +1,23 @@
+name: PL_WEB_CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci # exact versions from package-lock.json
+      - run: npm run lint
+      - run: npm run typecheck # next typegen (route types) + tsc
+      - run: npm test # vitest unit tests
+      - run: npm run build # src/contracts/generated.ts is committed, so no contracts repo is needed here
+        env:
+          NEXT_PUBLIC_REOWN_PROJECT_ID: ci-placeholder # public value; the real one lives in the deploy settings
+      - run: npm audit --audit-level=high
+        continue-on-error: true # report only: zod <4.6.6 inside AppKit's zod-3 dependencies has no zod-3 fix (D65)
