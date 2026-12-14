@@ -42,7 +42,7 @@ export default defineConfig({
   plugins: [
     foundry({
       project: CONTRACTS_DIR,
-      forge: { build: false }, // build in tpl-contracts first; keeps this step independent of the local forge version
+      forge: { build: false }, // contracts are compiled separately in tpl-contracts, avoiding dependencies on Forge when generating the web app types
       include: [
         "PolicyEngine.sol/**",
         "PaymentModule.sol/**",
@@ -50,7 +50,7 @@ export default defineConfig({
         "InvoiceRegistry.sol/**",
         "Escrow.sol/**",
       ],
-      deployments: {
+      deployments: { // Maps contract names to deployed addresses
         PolicyEngine: { [SEPOLIA]: sepolia.engine }, // the proxy: the engine's ABI at the proxy's address
         PaymentModule: { [SEPOLIA]: sepolia.paymentModule },
         PolicyGuard: { [SEPOLIA]: sepolia.guard },
