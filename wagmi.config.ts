@@ -25,6 +25,13 @@ const sepolia = JSON.parse(
   readFileSync(join(CONTRACTS_DIR, "deployments", `${SEPOLIA}.json`), "utf8"),
 ) as Deployment;
 
+// First block of the hub deploy, from forge's broadcast record: event queries (payees, W2) start here, not at 0.
+type Broadcast = { receipts: { blockNumber: string }[] };
+const broadcast = JSON.parse(
+  readFileSync(join(CONTRACTS_DIR, "broadcast", "DeployHub.s.sol", `${SEPOLIA}`, "run-latest.json"), "utf8"),
+) as Broadcast;
+const sepoliaDeployBlock = broadcast.receipts.map((r) => BigInt(r.blockNumber)).reduce((a, b) => (b < a ? b : a));
+
 export default defineConfig({
   out: "src/contracts/generated.ts",
   contracts: [
@@ -52,10 +59,13 @@ export default defineConfig({
       },
     }),
     {
-      // The treasury Safe has no ABI of ours; the app only needs its address.
+      // The treasury Safe has no ABI of ours; the app only needs its address. Plus the deploy block (see above).
       name: "treasury",
       run: () => ({
-        content: `export const treasurySafeAddress = { ${SEPOLIA}: '${sepolia.safe}' } as const`,
+        content: [
+          `export const treasurySafeAddress = { ${SEPOLIA}: '${sepolia.safe}' } as const`,
+          `export const deployBlock = { ${SEPOLIA}: ${sepoliaDeployBlock}n } as const`,
+        ].join("\n\n"),
       }),
     },
   ],

@@ -1,0 +1,30 @@
+import { zeroAddress, type Address } from "viem";
+
+// Engine ids below (roles, bucket ids, pause scopes) are readable bytes32 strings: encode them with `roleId`.
+
+/** Roles that propose payments through the PaymentModule and have limits + a bucket (D41, D55). */
+export const PAYING_ROLES = ["OPERATOR", "AGENT"] as const;
+/** The bucket every payment draws from, owners included (`InitiatorRoles.GLOBAL_BUCKET`). */
+export const GLOBAL_BUCKET = "GLOBAL";
+/** Pause scopes the engine checks: everything, or one role (`PolicyEngineDecision` step 2). */
+export const PAUSE_SCOPES = ["PAUSE_ALL", ...PAYING_ROLES] as const;
+
+/** `PriceStatus` in `Types.sol`, by enum index. Append-only there (D38), so append-only here. */
+export const PRICE_STATUS = ["OK", "STALE", "INVALID", "UNSUPPORTED", "DEVIATED"] as const;
+
+export function priceStatusLabel(status: number): string {
+  return PRICE_STATUS[status] ?? `UNKNOWN (${status})`;
+}
+
+/** CCIP chain selectors used by the hub (`DeployHub.s.sol`). */
+export const CHAIN_SELECTORS: Record<string, string> = {
+  "16015286601757825753": "Sepolia",
+  "10344971235874465080": "Base Sepolia",
+};
+
+export function chainName(selector: bigint): string {
+  return CHAIN_SELECTORS[selector.toString()] ?? `chain ${selector}`;
+}
+
+/** Native ETH is priced as `address(0)` (D40). */
+export const NATIVE_ETH: Address = zeroAddress;
