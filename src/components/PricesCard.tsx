@@ -2,21 +2,12 @@
 
 import { useReadContracts } from "wagmi";
 import { Card } from "@/components/Card";
-import { ccipBnmAddress, usdcAddress, wethAddress } from "@/contracts/generated";
-import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@/lib/contracts";
+import { ENGINE, REFRESH_MS } from "@/lib/contracts";
 import { formatUsd18 } from "@/lib/format";
-import { NATIVE_ETH, priceStatusLabel } from "@/lib/policy";
+import { priceStatusLabel } from "@/lib/policy";
+import { TOKENS } from "@/lib/tokens";
 
-const ETH_DECIMALS = 18;
-const USDC_DECIMALS = 6;
 const ONE = (decimals: number) => 10n ** BigInt(decimals);
-
-const TOKENS = [
-  { symbol: "ETH", address: NATIVE_ETH, decimals: ETH_DECIMALS },
-  { symbol: "WETH", address: wethAddress[HUB_CHAIN_ID], decimals: ETH_DECIMALS },
-  { symbol: "USDC", address: usdcAddress[HUB_CHAIN_ID], decimals: USDC_DECIMALS },
-  { symbol: "CCIP-BnM", address: ccipBnmAddress[HUB_CHAIN_ID], decimals: ETH_DECIMALS },
-] as const;
 
 /**
  * The value the engine gives one whole token right now, and the price status behind it (C12, D38–D40).

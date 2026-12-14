@@ -1,48 +1,19 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useBlock, usePublicClient } from "wagmi";
 import { Card } from "@/components/Card";
-import { deployBlock, policyEngineAbi, policyEngineAddress } from "@/contracts/generated";
-import { HUB_CHAIN_ID, REFRESH_MS } from "@/lib/contracts";
+import { usePayees } from "@/hooks/usePayees";
 import { shortAddress } from "@/lib/format";
-import { blockRanges, byChainOrder } from "@/lib/logs";
-import { currentPayees, isActive, type PayeeEvent } from "@/lib/payees";
+import { isActive } from "@/lib/payees";
 import { chainName } from "@/lib/policy";
 
 const ZERO_LABEL = `0x${"0".repeat(64)}`;
-const PAYEE_REFRESH_MS = 60_000; // payees change rarely (time-locked); events cost more to read than a call
 
 /**
  * Who the treasury may pay, rebuilt from the engine's PayeeAdded / PayeeRemoved events since the deploy block
  * (the engine keeps a mapping, not a list). A payee is pending until its activation delay passes (W2).
  */
 export function PayeesCard() {
-  const client = usePublicClient({ chainId: HUB_CHAIN_ID });
-  const block = useBlock({ chainId: HUB_CHAIN_ID, query: { refetchInterval: REFRESH_MS } });
-  const latest = block.data?.number;
-
-  const payees = useQuery({
-    queryKey: ["payees", HUB_CHAIN_ID, policyEngineAddress[HUB_CHAIN_ID]],
-    enabled: Boolean(client) && latest !== undefined,
-    refetchInterval: PAYEE_REFRESH_MS,
-    queryFn: async () => {
-      if (!client || latest === undefined) return [];
-      const events: (PayeeEvent & { blockNumber: bigint; logIndex: number })[] = [];
-      for (const [fromBlock, toBlock] of blockRanges(deployBlock[HUB_CHAIN_ID], latest)) {
-        const range = { address: policyEngineAddress[HUB_CHAIN_ID], abi: policyEngineAbi, fromBlock, toBlock, strict: true } as const;
-        const added = await client.getContractEvents({ ...range, eventName: "PayeeAdded" });
-        const removed = await client.getContractEvents({ ...range, eventName: "PayeeRemoved" });
-        for (const log of added) {
-          events.push({ kind: "added", ...log.args, blockNumber: log.blockNumber, logIndex: log.logIndex });
-        }
-        for (const log of removed) {
-          events.push({ kind: "removed", ...log.args, blockNumber: log.blockNumber, logIndex: log.logIndex });
-        }
-      }
-      return currentPayees(events.sort(byChainOrder));
-    },
-  });
+  const { payees, block } = usePayees();
 
   const now = block.data?.timestamp;
   return (

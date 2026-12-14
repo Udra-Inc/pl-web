@@ -31,6 +31,10 @@ domains. Connect with a browser wallet (MetaMask, Rabby…) or any WalletConnect
 the hard cap per payment, and which roles (OPERATOR / APPROVER / CLEARER) your connected address holds; below it
 a read-only dashboard: limits per role, budgets left (token buckets), the prices the engine uses, pauses and payees.
 
+**Payments** (`/payments`): an OPERATOR proposes a payment (signs an EIP-712 Proposal and submits it), APPROVERs
+paste the proposal package, check the payment in plain words and sign an Approval, then anyone pastes the packages
+and executes. Until the signature service (B1) exists, packages move by copy and paste.
+
 ## Contracts
 
 `src/contracts/generated.ts` holds typed ABIs and Sepolia addresses. It is generated from a local `tpl-contracts`
