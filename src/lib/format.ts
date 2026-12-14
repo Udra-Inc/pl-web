@@ -31,7 +31,7 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, HEAD)}…${address.slice(-TAIL)}`;
 }
 
-/** Engine role ids are readable bytes32 strings, e.g. "OPERATOR" (InitiatorRoles, D55). */
+/** Engine ids are readable bytes32 strings: roles ("OPERATOR", D55), bucket ids ("GLOBAL"), pause scopes ("PAUSE_ALL"). */
 export function roleId(name: string): Hex {
   return stringToHex(name, { size: 32 });
 }

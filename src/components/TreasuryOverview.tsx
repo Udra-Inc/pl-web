@@ -1,13 +1,11 @@
 "use client";
 
 import { useConnection, useReadContracts } from "wagmi";
-import { sepolia } from "wagmi/chains";
-import { policyEngineAddress, policyEngineAbi, treasurySafeAddress, usdcAbi, usdcAddress } from "@/contracts/generated";
+import { treasurySafeAddress, usdcAbi, usdcAddress } from "@/contracts/generated";
+import { ENGINE, HUB_CHAIN_ID } from "@/lib/contracts";
 import { formatToken, formatUsd18, roleId, shortAddress } from "@/lib/format";
 
-const CHAIN = sepolia.id;
-const ENGINE = { address: policyEngineAddress[CHAIN], abi: policyEngineAbi, chainId: CHAIN } as const;
-const SAFE = treasurySafeAddress[CHAIN];
+const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
 const USDC_DECIMALS = 6;
 const SHOWN_ROLES = ["OPERATOR", "APPROVER", "CLEARER"] as const;
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -21,7 +19,7 @@ export function TreasuryOverview() {
     allowFailure: false,
     contracts: [
       { ...ENGINE, functionName: "hardCapUsd" },
-      { address: usdcAddress[CHAIN], abi: usdcAbi, chainId: CHAIN, functionName: "balanceOf", args: [SAFE] },
+      { address: usdcAddress[HUB_CHAIN_ID], abi: usdcAbi, chainId: HUB_CHAIN_ID, functionName: "balanceOf", args: [SAFE] },
       // One entry per SHOWN_ROLES item, same order (written out so each read keeps its own type).
       { ...ENGINE, functionName: "hasRole", args: [roleId("OPERATOR"), account] },
       { ...ENGINE, functionName: "hasRole", args: [roleId("APPROVER"), account] },
