@@ -47,6 +47,22 @@ forge build
 npm run generate
 ```
 
+## Demo deployment (W5, D66)
+
+The demo runs at one public URL: **(link added after the first deploy)**. Testnet only: the contracts, not the
+website, enforce the limits, roles and approvals.
+
+Hosting settings (environment variables, all public by design, built into the browser bundle):
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_REOWN_PROJECT_ID` | the Reown project ID; add the demo domain to its allowed domains |
+| `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional: a Sepolia RPC URL with a browser key restricted to the demo domain |
+
+Every response carries security headers (`src/lib/securityHeaders.ts`): no framing (clickjacking), no MIME
+sniffing, a strict referrer policy, HTTPS only. A full Content-Security-Policy comes with the production split into
+`app.` and `pay.` subdomains (D66).
+
 ## Checks
 
 `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (the same as CI). CI also runs `npm audit` as a
