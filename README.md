@@ -25,8 +25,7 @@ cp .env.example .env.local      # Reown project ID (required to connect), option
 npm run dev                     # http://localhost:3000
 ```
 
-Get a free project ID at https://dashboard.reown.com and add `localhost` (and your deploy domain) to its allowed
-domains. Connect with a browser wallet (MetaMask, Rabby…) or any WalletConnect wallet, including custodian apps, on
+The site is hosted on vercel https://pl-web-xi.vercel.app. Connect with a browser wallet (MetaMask, Rabby…) or any WalletConnect wallet, including custodian apps, on
 **Sepolia**. The page shows the treasury Safe, its USDC balance,
 the hard cap per payment, and which roles (OPERATOR / APPROVER / CLEARER) your connected address holds; below it
 a read-only dashboard: limits per role, budgets left (token buckets), the prices the engine uses, pauses and payees.
