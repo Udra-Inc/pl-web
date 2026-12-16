@@ -3,16 +3,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getAddress } from "viem";
-import { useConnection, useReadContract, useSignTypedData } from "wagmi";
+import { useConnection, useSignTypedData } from "wagmi";
 import { Card } from "@/components/Card";
 import { CopyBox } from "@/components/payments/CopyBox";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { VerdictLine } from "@/components/payments/VerdictLine";
-import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@/contracts/generated";
+import { paymentModuleAddress, treasurySafeAddress } from "@/contracts/generated";
 import { useMyRoles } from "@/hooks/useMyRoles";
+import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
 import { useVerdict } from "@/hooks/useVerdict";
 import { api, ApiError, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@/lib/contracts";
+import { chainProblems } from "@/lib/proposalChecks";
 import {
   approvalPackage,
   approvalTypedData,
@@ -26,7 +28,6 @@ import {
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID] };
-const STATUS_OPEN = 1;
 
 /**
  * Step 2: an APPROVER picks a proposal from the list (or pastes its package), checks it, and signs an EIP-712
@@ -56,28 +57,17 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
   }
   const problems = pkg ? checkProposalPackage(pkg, TRUSTED) : [];
 
-  const stored = useReadContract({
-    address: MODULE,
-    abi: paymentModuleAbi,
-    chainId: HUB_CHAIN_ID,
-    functionName: "getProposal",
-    args: [pkg?.proposalId ?? `0x${"0".repeat(64)}`],
-    query: { enabled: Boolean(pkg) },
-  });
+  const stored = useStoredProposal(pkg?.proposalId);
   const verdict = useVerdict(pkg?.calls, pkg?.proposal.role ?? `0x${"0".repeat(64)}`, pkg?.proposal.proposer);
 
-  const chainProblems: string[] = [];
-  if (pkg && stored.data) {
-    if (stored.data.status !== STATUS_OPEN) chainProblems.push("The proposal is not open on-chain (unknown, executed or cancelled)");
-    if (stored.data.intentHash !== pkg.proposal.intentHash) chainProblems.push("The stored proposal is for different calls");
-  }
+  const onChain = pkg && stored.data ? chainProblems(stored.data, pkg, nowSeconds()) : [];
   const whoProblems: string[] = [];
   if (pkg && address) {
     if (roles && !roles.approver) whoProblems.push("This wallet is not an APPROVER member");
     if (roles?.agent) whoProblems.push("AGENT members can't approve (C36)");
     if (getAddress(address) === getAddress(pkg.proposal.proposer)) whoProblems.push("The proposer can't approve their own proposal");
   }
-  const allProblems = [...problems, ...chainProblems, ...whoProblems];
+  const allProblems = [...problems, ...onChain, ...whoProblems];
   const canSign = Boolean(pkg && address && stored.data && allProblems.length === 0);
 
   async function approve() {
@@ -85,6 +75,10 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
     setError(null);
     setSaved(null);
     try {
+      // Re-read the module right before signing: the list or another tab may be a block behind (W3a).
+      const fresh = (await stored.refetch()).data;
+      const blocked = fresh ? chainProblems(fresh, pkg, nowSeconds()) : ["Could not read the proposal on-chain"];
+      if (blocked.length > 0) throw new Error(blocked.join("; "));
       const approval: Approval = {
         proposalId: pkg.proposalId,
         intentHash: pkg.proposal.intentHash,

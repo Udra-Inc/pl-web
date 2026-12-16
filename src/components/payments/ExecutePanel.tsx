@@ -1,16 +1,18 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { usePublicClient, useWriteContract } from "wagmi";
 import { Card } from "@/components/Card";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { VerdictLine } from "@/components/payments/VerdictLine";
 import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@/contracts/generated";
+import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
 import { useVerdict } from "@/hooks/useVerdict";
 import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@/lib/contracts";
 import { shortAddress } from "@/lib/format";
+import { badSigners, chainProblems } from "@/lib/proposalChecks";
 import {
   checkProposalPackage,
   parseApprovalList,
@@ -71,6 +73,19 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
     problems.push(errorText(e));
   }
 
+  // W3a: the module's record (executed, cancelled, expired) and each approval's real signer, before any transaction.
+  const stored = useStoredProposal(pkg?.proposalId);
+  if (pkg && stored.data) problems.push(...chainProblems(stored.data, pkg, nowSeconds()));
+  const signers = useQuery({
+    queryKey: ["approval-signers", MODULE, HUB_CHAIN_ID, pkg?.proposalId, approvalsText],
+    queryFn: () => badSigners(MODULE, HUB_CHAIN_ID, sorted),
+    enabled: sorted.length > 0,
+  });
+  for (const approver of signers.data ?? []) {
+    problems.push(`The approval from ${shortAddress(approver)} doesn't match its signature (edited, or signed by someone else): remove it`);
+  }
+  const checking = Boolean(pkg && (stored.isPending || (sorted.length > 0 && signers.isPending)));
+
   const verdict = useVerdict(pkg?.calls, pkg?.proposal.role ?? `0x${"0".repeat(64)}`, pkg?.proposal.proposer);
   const needed = verdict.data?.approvalsRequired ?? 0;
   const enough = sorted.length >= needed;
@@ -81,6 +96,9 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
     setError(null);
     setTxHash(null);
     try {
+      const fresh = (await stored.refetch()).data;
+      const blocked = fresh ? chainProblems(fresh, pkg, nowSeconds()) : ["Could not read the proposal on-chain"];
+      if (blocked.length > 0) throw new Error(blocked.join("; "));
       const hash = await writeContract.mutateAsync({
         address: MODULE,
         abi: paymentModuleAbi,
@@ -125,8 +143,8 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
             ))}
           </ul>
         )}
-        <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!pkg || problems.length > 0 || !enough || busy} onClick={execute}>
-          {busy ? "Executing…" : "Execute payment"}
+        <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!pkg || problems.length > 0 || !enough || busy || checking} onClick={execute}>
+          {busy ? "Executing…" : checking ? "Checking…" : "Execute payment"}
         </button>
         {txHash && (
           <a className="underline" href={`${ETHERSCAN_TX}${txHash}`}>
