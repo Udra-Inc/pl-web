@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/Header";
-import { ApprovePanel } from "@/components/payments/ApprovePanel";
-import { ExecutePanel } from "@/components/payments/ExecutePanel";
-import { ProposeForm } from "@/components/payments/ProposeForm";
+import { PaymentsWorkspace } from "@/components/payments/PaymentsWorkspace";
 
 export const metadata: Metadata = { title: "Payments · Treasury Policy Layer" };
 
@@ -12,11 +10,10 @@ export default function PaymentsPage() {
       <Header />
       <p className="text-sm opacity-80">
         A payment above the auto limit needs approvals: the operator proposes, approvers check and sign, then anyone
-        executes. Until the signature service (B1) exists, packages are passed on by copy and paste.
+        executes. Proposals and approvals are shared through the signature service; it can&apos;t move money (the
+        contracts check every signature again), and copy and paste still works when it is down.
       </p>
-      <ProposeForm />
-      <ApprovePanel />
-      <ExecutePanel />
+      <PaymentsWorkspace />
     </main>
   );
 }

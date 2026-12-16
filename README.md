@@ -21,7 +21,7 @@ Hub chain: Ethereum Sepolia.
 
 ```bash
 npm ci
-cp .env.example .env.local      # Reown project ID (required to connect), optional Sepolia RPC URL
+cp .env.example .env.local      # Reown project ID (required to connect), optional Sepolia RPC URL and API URL
 npm run dev                     # http://localhost:3000
 ```
 
@@ -30,9 +30,12 @@ The site is hosted on vercel https://pl-web-xi.vercel.app. Connect with a browse
 the hard cap per payment, and which roles (OPERATOR / APPROVER / CLEARER) your connected address holds; below it
 a read-only dashboard: limits per role, budgets left (token buckets), the prices the engine uses, pauses and payees.
 
-**Payments** (`/payments`): an OPERATOR proposes a payment (signs an EIP-712 Proposal and submits it), APPROVERs
-paste the proposal package, check the payment in plain words and sign an Approval, then anyone pastes the packages
-and executes. Until the signature service (B1) exists, packages move by copy and paste.
+**Payments** (`/payments`): an OPERATOR proposes a payment (signs an EIP-712 Proposal and submits it); the package is
+shared through the signature service (`pl-backend`, B1). APPROVERs pick it under **Open proposals**, check the payment
+in plain words and sign an Approval, which is saved there too; then anyone opens it and executes. The service can't
+move money (the contracts check every signature again) and the app treats it as untrusted: a picked package is
+checked exactly like a pasted one. Without `NEXT_PUBLIC_API_URL`, or when the service is down, packages move by copy
+and paste.
 
 ## Contracts
 
@@ -48,7 +51,7 @@ npm run generate
 
 ## Demo deployment (W5, D66)
 
-The demo runs at one public URL: **(link added after the first deploy)**. Testnet only: the contracts, not the
+The demo runs at one public URL: **https://pl-web-xi.vercel.app**. Testnet only: the contracts, not the
 website, enforce the limits, roles and approvals.
 
 Hosting settings (environment variables, all public by design, built into the browser bundle):
@@ -57,6 +60,7 @@ Hosting settings (environment variables, all public by design, built into the br
 |---|---|
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | the Reown project ID; add the demo domain to its allowed domains |
 | `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional: a Sepolia RPC URL with a browser key restricted to the demo domain |
+| `NEXT_PUBLIC_API_URL` | the signature service: `https://pl-backend-828618143163.asia-southeast1.run.app` (its `CORS_ORIGINS` lists the demo URL) |
 
 Every response carries security headers (`src/lib/securityHeaders.ts`): no framing (clickjacking), no MIME
 sniffing, a strict referrer policy, HTTPS only. A full Content-Security-Policy comes with the production split into

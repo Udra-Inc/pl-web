@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getAddress } from "viem";
 import { useConnection, useReadContract, useSignTypedData } from "wagmi";
@@ -10,6 +11,7 @@ import { VerdictLine } from "@/components/payments/VerdictLine";
 import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@/contracts/generated";
 import { useMyRoles } from "@/hooks/useMyRoles";
 import { useVerdict } from "@/hooks/useVerdict";
+import { api, ApiError, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@/lib/contracts";
 import {
   approvalPackage,
@@ -27,17 +29,20 @@ const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddre
 const STATUS_OPEN = 1;
 
 /**
- * Step 2: an APPROVER pastes the proposal package, checks it, and signs an EIP-712 Approval (W3).
+ * Step 2: an APPROVER picks a proposal from the list (or pastes its package), checks it, and signs an EIP-712
+ * Approval (W3); the approval goes to the signature service, with the copy box as the way around it (B1b).
  * The wallet only shows hashes, so this panel checks the package against the app's own module, chain and Safe,
  * and against the proposal stored on-chain, before it offers to sign.
  */
-export function ApprovePanel() {
+export function ApprovePanel({ initialProposal = "" }: { initialProposal?: string }) {
   const { address } = useConnection();
   const { roles } = useMyRoles(address);
   const signTypedData = useSignTypedData();
+  const queryClient = useQueryClient();
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialProposal);
   const [approvalJson, setApprovalJson] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   let pkg: ProposalPackage | undefined;
@@ -78,6 +83,7 @@ export function ApprovePanel() {
   async function approve() {
     if (!pkg || !address) return;
     setError(null);
+    setSaved(null);
     try {
       const approval: Approval = {
         proposalId: pkg.proposalId,
@@ -87,7 +93,18 @@ export function ApprovePanel() {
         deadline: pkg.proposal.deadline, // an approval dies with its proposal anyway (C39)
       };
       const signature = await signTypedData.mutateAsync(approvalTypedData(MODULE, HUB_CHAIN_ID, approval));
-      setApprovalJson(toJson(approvalPackage({ approval, signature })));
+      const signed = approvalPackage({ approval, signature });
+      setApprovalJson(toJson(signed));
+      if (api) {
+        try {
+          await api.postApproval(pkg.proposalId, signed);
+          setSaved("Approval saved: whoever executes sees it with the proposal.");
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409) setSaved("This wallet's approval was already saved.");
+          else throw e;
+        }
+        await queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -97,7 +114,7 @@ export function ApprovePanel() {
     <Card title="2 · Approve" note="APPROVER">
       <div className="grid gap-3 text-sm">
         <label className="grid gap-1">
-          <span className="opacity-70">Paste the proposal package</span>
+          <span className="opacity-70">{api ? "Pick one under Open proposals, or paste a proposal package" : "Paste the proposal package"}</span>
           <textarea className="rounded-md border border-black/15 p-2 font-mono text-xs dark:border-white/20" rows={6} value={text} onChange={(e) => { setText(e.target.value); setApprovalJson(null); }} />
         </label>
         {parseError && <p className="text-red-600">{parseError}</p>}
@@ -119,8 +136,17 @@ export function ApprovePanel() {
             </button>
           </>
         )}
+        {saved && <p className="text-green-700 dark:text-green-400">{saved}</p>}
         {error && <p className="text-red-600">{error}</p>}
-        {approvalJson && <CopyBox label="Approval package: send it to whoever executes" text={approvalJson} />}
+        {approvalJson &&
+          (api && !error ? (
+            <details>
+              <summary className="cursor-pointer opacity-70">Or copy the approval by hand</summary>
+              <CopyBox label="Approval package" text={approvalJson} />
+            </details>
+          ) : (
+            <CopyBox label="Approval package: send it to whoever executes" text={approvalJson} />
+          ))}
       </div>
     </Card>
   );
