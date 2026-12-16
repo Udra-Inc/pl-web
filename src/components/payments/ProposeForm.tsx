@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { Address } from "viem";
 import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
@@ -11,6 +12,7 @@ import { useMyRoles } from "@/hooks/useMyRoles";
 import { usePayees } from "@/hooks/usePayees";
 import { useVerdict } from "@/hooks/useVerdict";
 import { parseAmount } from "@/lib/amount";
+import { api, OPEN_PROPOSALS_KEY, shareProposal } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@/lib/contracts";
 import { roleId, shortAddress } from "@/lib/format";
 import { isActive } from "@/lib/payees";
@@ -24,6 +26,7 @@ import {
   toJson,
   transferCall,
   type Proposal,
+  type ProposalPackage,
 } from "@/lib/proposal";
 import { TOKENS } from "@/lib/tokens";
 
@@ -33,7 +36,13 @@ const OPERATOR = roleId("OPERATOR");
 const DENY = 2;
 const HUB_SELECTOR = Object.keys(CHAIN_SELECTORS).find((s) => CHAIN_SELECTORS[s] === "Sepolia") ?? "";
 
-/** Step 1: an OPERATOR member picks a payee, token and amount, signs the EIP-712 Proposal and submits it (W3). */
+type Sharing = { state: "sharing" } | { state: "shared" } | { state: "failed"; error: string };
+
+/**
+ * Step 1: an OPERATOR member picks a payee, token and amount, signs the EIP-712 Proposal and submits it (W3). Once it
+ * is on-chain, the package goes to the signature service so approvers find it in their list (B1b); the copy box stays
+ * as the way around a service that is down.
+ */
 export function ProposeForm() {
   const { address } = useConnection();
   const { roles } = useMyRoles(address);
@@ -41,11 +50,13 @@ export function ProposeForm() {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const signTypedData = useSignTypedData();
   const writeContract = useWriteContract();
+  const queryClient = useQueryClient();
 
   const [payee, setPayee] = useState<Address | "">("");
   const [tokenIndex, setTokenIndex] = useState(0);
   const [amountText, setAmountText] = useState("");
-  const [packageJson, setPackageJson] = useState<string | null>(null);
+  const [proposed, setProposed] = useState<ProposalPackage | null>(null);
+  const [sharing, setSharing] = useState<Sharing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -62,10 +73,24 @@ export function ProposeForm() {
   );
   const verdict = useVerdict(calls, OPERATOR, address);
 
+  async function share(pkg: ProposalPackage) {
+    if (!api) return;
+    setSharing({ state: "sharing" });
+    try {
+      await shareProposal(api, pkg);
+      setSharing({ state: "shared" });
+      await queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY });
+    } catch (e) {
+      setSharing({ state: "failed", error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
   async function propose() {
     if (!calls || !address || now === undefined || !client) return;
     setBusy(true);
     setError(null);
+    setProposed(null);
+    setSharing(null);
     try {
       const proposal: Proposal = {
         intentHash: intentHash(SAFE, HUB_CHAIN_ID, calls),
@@ -84,7 +109,9 @@ export function ProposeForm() {
       });
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`propose reverted (tx ${hash})`);
-      setPackageJson(toJson(proposalPackage(MODULE, HUB_CHAIN_ID, calls, proposal)));
+      const pkg = proposalPackage(MODULE, HUB_CHAIN_ID, calls, proposal);
+      setProposed(pkg);
+      void share(pkg);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -138,9 +165,27 @@ export function ProposeForm() {
           {busy ? "Waiting for your wallet…" : "Sign and submit proposal"}
         </button>
         {error && <p className="text-red-600">{error}</p>}
-        {packageJson && (
-          <CopyBox label="Proposal package: send it to the approvers" text={packageJson} />
+        {proposed && sharing?.state === "sharing" && <p>Proposed on-chain. Sharing it with the approvers…</p>}
+        {proposed && sharing?.state === "shared" && (
+          <p className="text-green-700 dark:text-green-400">Proposed and shared: approvers see it under Open proposals.</p>
         )}
+        {proposed && sharing?.state === "failed" && (
+          <div className="grid gap-1">
+            <p className="text-red-600">Proposed on-chain, but not shared: {sharing.error}</p>
+            <button className="w-fit rounded-md border border-black/15 px-3 py-1 dark:border-white/20" onClick={() => share(proposed)}>
+              Try sharing again
+            </button>
+          </div>
+        )}
+        {proposed &&
+          (api ? (
+            <details>
+              <summary className="cursor-pointer opacity-70">Or copy the package by hand</summary>
+              <CopyBox label="Proposal package" text={toJson(proposed)} />
+            </details>
+          ) : (
+            <CopyBox label="Proposal package: send it to the approvers" text={toJson(proposed)} />
+          ))}
       </div>
     </Card>
   );

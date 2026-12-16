@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { usePublicClient, useWriteContract } from "wagmi";
 import { Card } from "@/components/Card";
@@ -7,6 +8,7 @@ import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { VerdictLine } from "@/components/payments/VerdictLine";
 import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@/contracts/generated";
 import { useVerdict } from "@/hooks/useVerdict";
+import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@/lib/contracts";
 import { shortAddress } from "@/lib/format";
 import {
@@ -27,13 +29,17 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Step 3: anyone pastes the proposal + the approvals and executes; the module and the guard check everything again (W3). */
-export function ExecutePanel() {
+/**
+ * Step 3: anyone loads the proposal + its approvals (picked from Open proposals, or pasted) and executes; the module
+ * and the guard check everything again (W3, B1b).
+ */
+export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { initialProposal?: string; initialApprovals?: string }) {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
+  const queryClient = useQueryClient();
 
-  const [proposalText, setProposalText] = useState("");
-  const [approvalsText, setApprovalsText] = useState("");
+  const [proposalText, setProposalText] = useState(initialProposal);
+  const [approvalsText, setApprovalsText] = useState(initialApprovals);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,6 +91,7 @@ export function ExecutePanel() {
       setTxHash(hash);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("execute reverted: nothing was paid");
+      await queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY }); // the service drops it from the list
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -96,11 +103,11 @@ export function ExecutePanel() {
     <Card title="3 · Execute" note="anyone">
       <div className="grid gap-3 text-sm">
         <label className="grid gap-1">
-          <span className="opacity-70">Paste the proposal package</span>
+          <span className="opacity-70">{api ? "Proposal package (filled by Review under Open proposals, or pasted)" : "Paste the proposal package"}</span>
           <textarea className="rounded-md border border-black/15 p-2 font-mono text-xs dark:border-white/20" rows={4} value={proposalText} onChange={(e) => setProposalText(e.target.value)} />
         </label>
         <label className="grid gap-1">
-          <span className="opacity-70">Paste the approval packages (separate them with a blank line)</span>
+          <span className="opacity-70">{api ? "Approval packages (filled with the saved approvals, or pasted; a blank line between them)" : "Paste the approval packages (separate them with a blank line)"}</span>
           <textarea className="rounded-md border border-black/15 p-2 font-mono text-xs dark:border-white/20" rows={6} value={approvalsText} onChange={(e) => setApprovalsText(e.target.value)} />
         </label>
         {pkg && <PaymentSummary calls={pkg.calls} />}
