@@ -13,16 +13,21 @@ const ZERO_LABEL = `0x${"0".repeat(64)}`;
  * (the engine keeps a mapping, not a list). A payee is pending until its activation delay passes (W2).
  */
 export function PayeesCard() {
-  const { payees, block } = usePayees();
+  const { payees, block, scanProgress } = usePayees();
 
   const now = block.data?.timestamp;
   return (
     <Card
       title="Payees"
       note="from engine events"
-      isPending={payees.isPending || block.isPending}
+      isPending={(payees.isPending || block.isPending) && !scanProgress} // while scanning, show how far it got
       error={payees.error ?? block.error}
     >
+      {scanProgress && scanProgress.total > 1 && (
+        <p className="mb-2 text-xs opacity-60">
+          Reading payee history: {scanProgress.done} of {scanProgress.total} block ranges…
+        </p>
+      )}
       {payees.data && now !== undefined && payees.data.length === 0 && (
         <p className="text-sm opacity-70">No payees yet.</p>
       )}
