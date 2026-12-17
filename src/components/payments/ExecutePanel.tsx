@@ -10,7 +10,7 @@ import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@/c
 import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
 import { useVerdict } from "@/hooks/useVerdict";
 import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
-import { HUB_CHAIN_ID } from "@/lib/contracts";
+import { explorerTx, HUB_CHAIN_ID } from "@/lib/contracts";
 import { shortAddress } from "@/lib/format";
 import { badSigners, chainProblems } from "@/lib/proposalChecks";
 import {
@@ -25,7 +25,6 @@ import {
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID] };
-const ETHERSCAN_TX = "https://sepolia.etherscan.io/tx/";
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -146,11 +145,14 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
         <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!pkg || problems.length > 0 || !enough || busy || checking} onClick={execute}>
           {busy ? "Executing…" : checking ? "Checking…" : "Execute payment"}
         </button>
-        {txHash && (
-          <a className="underline" href={`${ETHERSCAN_TX}${txHash}`}>
-            Transaction {shortAddress(txHash)} on Etherscan
-          </a>
-        )}
+        {txHash &&
+          (explorerTx(txHash) ? (
+            <a className="underline" href={explorerTx(txHash)}>
+              Transaction {shortAddress(txHash)} on Etherscan
+            </a>
+          ) : (
+            <p>Transaction {shortAddress(txHash)}</p>
+          ))}
         {error && <p className="text-red-600">{error}</p>}
       </div>
     </Card>

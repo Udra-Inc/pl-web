@@ -8,6 +8,7 @@ import { erc20Abi, type Address } from "viem";
 // Run `npm run generate` after `forge build` there; the output is committed, so CI never needs the contracts repo.
 const CONTRACTS_DIR = process.env.CONTRACTS_DIR ?? "../tpl-contracts";
 const SEPOLIA = 11155111;
+const ANVIL = 31337; // local deploy of the same script (W4: local spin-up + Playwright); addresses are deterministic
 
 type Deployment = Record<string, unknown> & {
   engine: Address;
@@ -21,9 +22,22 @@ type Deployment = Record<string, unknown> & {
   ccipBnm: Address;
 };
 
-const sepolia = JSON.parse(
-  readFileSync(join(CONTRACTS_DIR, "deployments", `${SEPOLIA}.json`), "utf8"),
-) as Deployment;
+function readDeployment(chainId: number): Deployment {
+  const file = join(CONTRACTS_DIR, "deployments", `${chainId}.json`);
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Deployment;
+  } catch {
+    throw new Error(
+      chainId === ANVIL
+        ? `${file} is missing: run script/deploy-check.sh in tpl-contracts first (it writes the local deployment)`
+        : `${file} is missing`,
+    );
+  }
+}
+const sepolia = readDeployment(SEPOLIA);
+const anvil = readDeployment(ANVIL);
+/** `{ 11155111: '0x…', 31337: '0x…' }` for one deployment key. */
+const both = (key: keyof Deployment) => ({ [SEPOLIA]: sepolia[key] as Address, [ANVIL]: anvil[key] as Address });
 
 // First block of the hub deploy, from forge's broadcast record: event queries (payees, W2) start here, not at 0.
 type Broadcast = { receipts: { blockNumber: string }[] };
@@ -35,9 +49,9 @@ const sepoliaDeployBlock = broadcast.receipts.map((r) => BigInt(r.blockNumber)).
 export default defineConfig({
   out: "src/contracts/generated.ts",
   contracts: [
-    { name: "Usdc", abi: erc20Abi, address: { [SEPOLIA]: sepolia.usdc } },
-    { name: "Weth", abi: erc20Abi, address: { [SEPOLIA]: sepolia.weth } },
-    { name: "CcipBnm", abi: erc20Abi, address: { [SEPOLIA]: sepolia.ccipBnm } },
+    { name: "Usdc", abi: erc20Abi, address: both("usdc") },
+    { name: "Weth", abi: erc20Abi, address: both("weth") },
+    { name: "CcipBnm", abi: erc20Abi, address: both("ccipBnm") },
   ],
   plugins: [
     foundry({
@@ -51,11 +65,11 @@ export default defineConfig({
         "Escrow.sol/**",
       ],
       deployments: { // Maps contract names to deployed addresses
-        PolicyEngine: { [SEPOLIA]: sepolia.engine }, // the proxy: the engine's ABI at the proxy's address
-        PaymentModule: { [SEPOLIA]: sepolia.paymentModule },
-        PolicyGuard: { [SEPOLIA]: sepolia.guard },
-        InvoiceRegistry: { [SEPOLIA]: sepolia.registry },
-        Escrow: { [SEPOLIA]: sepolia.escrow },
+        PolicyEngine: both("engine"), // the proxy: the engine's ABI at the proxy's address
+        PaymentModule: both("paymentModule"),
+        PolicyGuard: both("guard"),
+        InvoiceRegistry: both("registry"),
+        Escrow: both("escrow"),
       },
     }),
     {
@@ -63,8 +77,9 @@ export default defineConfig({
       name: "treasury",
       run: () => ({
         content: [
-          `export const treasurySafeAddress = { ${SEPOLIA}: '${sepolia.safe}' } as const`,
-          `export const deployBlock = { ${SEPOLIA}: ${sepoliaDeployBlock}n } as const`,
+          `export const treasurySafeAddress = { ${SEPOLIA}: '${sepolia.safe}', ${ANVIL}: '${anvil.safe}' } as const`,
+          // a fresh Anvil starts at block 0
+          `export const deployBlock = { ${SEPOLIA}: ${sepoliaDeployBlock}n, ${ANVIL}: 0n } as const`,
         ].join("\n\n"),
       }),
     },

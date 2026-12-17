@@ -9,7 +9,8 @@
     "lint": "eslint",
     "generate": "wagmi generate",
     "test": "vitest run",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@reown/appkit": "2.0.0",
@@ -22,6 +23,7 @@
     "wagmi": "3.7.12"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "22.19.17",
     "@types/react": "19.3.3",
