@@ -37,6 +37,33 @@ move money (the contracts check every signature again) and the app treats it as 
 checked exactly like a pasted one. Without `NEXT_PUBLIC_API_URL`, or when the service is down, packages move by copy
 and paste.
 
+## Local chain and end-to-end test (W4)
+
+The same app runs against a local Anvil with the real contracts, deployed by `tpl-contracts`' own scripts. Addresses
+are deterministic, so both chains' addresses live in `src/contracts/generated.ts`.
+
+```bash
+# once, and after the contracts change: in tpl-contracts
+forge build && script/deploy-check.sh   # writes deployments/31337.json (Foundry >= 1.9.0)
+# here
+npm run generate                        # Sepolia + local addresses
+```
+
+**End-to-end test** (Playwright, `e2e/`): starts Anvil, deploys the hub, executes the time-locked members, starts the
+signature API (`pl-backend`, built) and this app built for the local chain, then runs the whole payment flow in three
+browser profiles: propose → shared → two approvals from Open proposals → execute → the payee is paid; plus a tampered
+approval and a second execute being stopped (W3a).
+
+```bash
+npx playwright install chromium         # once
+CONTRACTS_DIR=../tpl-contracts BACKEND_DIR=../pl-backend \
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/e2e npm run e2e
+```
+
+The test wallet is wagmi's `mock` connector (`?as=0x…` in the URL; Anvil holds the keys of its default accounts).
+It exists only in a build with `NEXT_PUBLIC_HUB_CHAIN=anvil` and `NEXT_PUBLIC_E2E_WALLET=1`; the Sepolia build never
+has it. CI runs the same test (`.github/workflows/e2e.yml`).
+
 ## Contracts
 
 `src/contracts/generated.ts` holds typed ABIs and Sepolia addresses. It is generated from a local `tpl-contracts`

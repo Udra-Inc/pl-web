@@ -1,7 +1,6 @@
 "use client";
 
 import { createAppKit } from "@reown/appkit/react";
-import { sepolia } from "@reown/appkit/networks";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
@@ -15,7 +14,7 @@ if (typeof window !== "undefined" && reownProjectId) {
     adapters: [wagmiAdapter],
     projectId: reownProjectId,
     networks,
-    defaultNetwork: sepolia,
+    defaultNetwork: networks[0],
     metadata: {
       name: "Treasury Policy Layer",
       description: "On-chain spending rules for a Safe treasury",

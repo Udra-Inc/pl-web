@@ -3,7 +3,8 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
  */
 export const ccipBnmAbi = [
   {
@@ -103,14 +104,17 @@ export const ccipBnmAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
  */
 export const ccipBnmAddress = {
+  31337: '0x8A791620dd6260079BF849Dc5567aDC3F2FdC318',
   11155111: '0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
  */
 export const ccipBnmConfig = {
   address: ccipBnmAddress,
@@ -122,7 +126,8 @@ export const ccipBnmConfig = {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x8512BB8A751CD749f8520d3A6d081BDB2fb657Ff)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xBE091Dd5fe291342FF845a314AF754Cd99697251)
  */
 export const escrowAbi = [
   {
@@ -813,14 +818,17 @@ export const escrowAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x8512BB8A751CD749f8520d3A6d081BDB2fb657Ff)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xBE091Dd5fe291342FF845a314AF754Cd99697251)
  */
 export const escrowAddress = {
-  11155111: '0x8512BB8A751CD749f8520d3A6d081BDB2fb657Ff',
+  31337: '0x68B1D87F95878fE05B998F19b66F4baba5De1aed',
+  11155111: '0xBE091Dd5fe291342FF845a314AF754Cd99697251',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x8512BB8A751CD749f8520d3A6d081BDB2fb657Ff)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xBE091Dd5fe291342FF845a314AF754Cd99697251)
  */
 export const escrowConfig = { address: escrowAddress, abi: escrowAbi } as const
 
@@ -829,7 +837,8 @@ export const escrowConfig = { address: escrowAddress, abi: escrowAbi } as const
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcECBAd84DD3107c54bDf1e4e9Cfe06FF48B52B1d)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcF76725364C8794486223edE03cE5ec42c00062f)
  */
 export const invoiceRegistryAbi = [
   {
@@ -1066,14 +1075,17 @@ export const invoiceRegistryAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcECBAd84DD3107c54bDf1e4e9Cfe06FF48B52B1d)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcF76725364C8794486223edE03cE5ec42c00062f)
  */
 export const invoiceRegistryAddress = {
-  11155111: '0xcECBAd84DD3107c54bDf1e4e9Cfe06FF48B52B1d',
+  31337: '0x9A9f2CCfdE556A7E9Ff0848998Aa4a0CFD8863AE',
+  11155111: '0xcF76725364C8794486223edE03cE5ec42c00062f',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcECBAd84DD3107c54bDf1e4e9Cfe06FF48B52B1d)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcF76725364C8794486223edE03cE5ec42c00062f)
  */
 export const invoiceRegistryConfig = {
   address: invoiceRegistryAddress,
@@ -1085,7 +1097,8 @@ export const invoiceRegistryConfig = {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece)
  */
 export const paymentModuleAbi = [
   {
@@ -1543,14 +1556,17 @@ export const paymentModuleAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece)
  */
 export const paymentModuleAddress = {
+  31337: '0x9A676e781A523b5d0C0e43731313A708CB607508',
   11155111: '0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xF7B17cC072f0163a89473C0a72fC4fe3d2D22ece)
  */
 export const paymentModuleConfig = {
   address: paymentModuleAddress,
@@ -1562,7 +1578,8 @@ export const paymentModuleConfig = {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746)
  */
 export const policyEngineAbi = [
   { type: 'constructor', inputs: [], stateMutability: 'nonpayable' },
@@ -2900,14 +2917,17 @@ export const policyEngineAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746)
  */
 export const policyEngineAddress = {
+  31337: '0x0DCd1Bf9A1b36cE34237eEaFef220932846BCD82',
   11155111: '0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x321Bf5a0a03aCA752AEe61B69Ad01cbA5eE95746)
  */
 export const policyEngineConfig = {
   address: policyEngineAddress,
@@ -2919,7 +2939,8 @@ export const policyEngineConfig = {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68)
  */
 export const policyGuardAbi = [
   {
@@ -3130,14 +3151,17 @@ export const policyGuardAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68)
  */
 export const policyGuardAddress = {
+  31337: '0x0B306BF915C4d645ff596e518fAf3F9669b97016',
   11155111: '0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x2209BBD0bE8BeC5b27657c7a4641a3356ebACF68)
  */
 export const policyGuardConfig = {
   address: policyGuardAddress,
@@ -3149,7 +3173,8 @@ export const policyGuardConfig = {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
  */
 export const usdcAbi = [
   {
@@ -3249,14 +3274,17 @@ export const usdcAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
  */
 export const usdcAddress = {
+  31337: '0xa513E6E4b8f2a923D98304ec87F64353C4D5C853',
   11155111: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
  */
 export const usdcConfig = { address: usdcAddress, abi: usdcAbi } as const
 
@@ -3265,7 +3293,8 @@ export const usdcConfig = { address: usdcAddress, abi: usdcAbi } as const
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534)
  */
 export const wethAbi = [
   {
@@ -3365,14 +3394,17 @@ export const wethAbi = [
 ] as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534)
  */
 export const wethAddress = {
+  31337: '0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6',
   11155111: '0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534',
 } as const
 
 /**
- * [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534)
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x097D90c9d3E0B50Ca60e1ae45F6A81010f9FB534)
  */
 export const wethConfig = { address: wethAddress, abi: wethAbi } as const
 
@@ -3382,6 +3414,7 @@ export const wethConfig = { address: wethAddress, abi: wethAbi } as const
 
 export const treasurySafeAddress = {
   11155111: '0xA8d23b1029D1a6d6780eF0A96C017C0617C0a3fF',
+  31337: '0x2fF182FB05b07a779665712Cec6AD55c073B47B9',
 } as const
 
-export const deployBlock = { 11155111: 12288390n } as const
+export const deployBlock = { 11155111: 12288390n, 31337: 0n } as const

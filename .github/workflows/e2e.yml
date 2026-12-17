@@ -1,0 +1,80 @@
+name: PL_WEB_E2E
+
+# W4: the payment flow in a real browser against a local Anvil running the real contracts (deployed by tpl-contracts'
+# own scripts, Glamsterdam rules) and the real signature API. No RPC, no keys, no secrets beyond a read-only token for
+# the two other repos. Runs on pushes and PRs to main, and by hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CONTRACTS_DIR: ${{ github.workspace }}/tpl-contracts
+      BACKEND_DIR: ${{ github.workspace }}/pl-backend
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/e2e
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: web
+      # The other two repos, read-only (fine-grained token: Contents read on pl-contracts and pl-backend).
+      - uses: actions/checkout@v5
+        with:
+          repository: Udra-Inc/pl-contracts
+          path: tpl-contracts
+          submodules: recursive
+          token: ${{ secrets.E2E_REPOS_TOKEN }}
+      - uses: actions/checkout@v5
+        with:
+          repository: Udra-Inc/pl-backend
+          path: pl-backend
+          token: ${{ secrets.E2E_REPOS_TOKEN }}
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0 # Glamsterdam deploys need >= 1.9.0 (D63)
+      - run: forge build
+        working-directory: tpl-contracts
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build the API (npm 11, D67)
+        working-directory: pl-backend
+        run: |
+          npm install -g npm@11.21.3
+          npm ci
+          npm run build
+
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run e2e
+        working-directory: web
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7
