@@ -14,6 +14,9 @@ export function Header() {
           <Link href="/payments" className="underline-offset-4 hover:underline">
             Payments
           </Link>
+          <Link href="/invoices" className="underline-offset-4 hover:underline">
+            Invoices
+          </Link>
         </nav>
       </div>
       <ConnectButton />
