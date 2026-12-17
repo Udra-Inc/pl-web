@@ -1,0 +1,29 @@
+{
+  "name": "@tpl/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./generated": "./src/generated.ts",
+    "./contracts": "./src/contracts.ts",
+    "./tokens": "./src/tokens.ts",
+    "./policy": "./src/policy.ts",
+    "./format": "./src/format.ts",
+    "./amount": "./src/amount.ts",
+    "./securityHeaders": "./src/securityHeaders.ts"
+  },
+  "scripts": {
+    "generate": "wagmi generate",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.17",
+    "@wagmi/cli": "2.10.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
