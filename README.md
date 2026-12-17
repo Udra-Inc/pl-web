@@ -3,6 +3,20 @@
 Browser app for the Treasury Policy Layer (`tpl-contracts`): on-chain spending rules for a Safe treasury.
 Hub chain: Ethereum Sepolia.
 
+## Layout (W6, D66)
+
+One repo, two apps, one shared package (npm workspaces):
+
+| Folder | What | Deployed as |
+|---|---|---|
+| `apps/app` | The internal app: dashboard, payments (operators, approvers, owners) | Vercel project `pl-web` → https://pl-web-xi.vercel.app |
+| `apps/pay` | The payer app: invoice payment pages (W8). Minimal dependencies, no wallet library yet | Its own Vercel project once W8 has content |
+| `packages/shared` | `@tpl/shared`: generated ABIs + addresses, chain and engine config, tokens, formatting, amounts, security headers (+ their tests) | — |
+
+**The apps never import each other** (`scripts/check-boundaries.mjs`, run by `npm run lint`): code both need goes in
+`packages/shared`. In production the two apps live on separate origins (`app.` and `pay.`), so a bug on a payer page
+can't run where approvers sign (D66).
+
 ## Toolchain
 
 | Item | Version |
@@ -20,9 +34,10 @@ Hub chain: Ethereum Sepolia.
 ## Run it
 
 ```bash
-npm ci
-cp .env.example .env.local      # Reown project ID (required to connect), optional Sepolia RPC URL and API URL
-npm run dev                     # http://localhost:3000
+npm ci                                         # all workspaces, one lockfile
+cp apps/app/.env.example apps/app/.env.local   # Reown project ID (required to connect), optional RPC URL and API URL
+npm run dev                                    # internal app, http://localhost:3000
+npm run dev:pay                                # pay app, http://localhost:3002
 ```
 
 The site is hosted on vercel https://pl-web-xi.vercel.app. Connect with a browser wallet (MetaMask, Rabby…) or any WalletConnect wallet, including custodian apps, on
@@ -40,7 +55,7 @@ and paste.
 ## Local chain and end-to-end test (W4)
 
 The same app runs against a local Anvil with the real contracts, deployed by `tpl-contracts`' own scripts. Addresses
-are deterministic, so both chains' addresses live in `src/contracts/generated.ts`.
+are deterministic, so both chains' addresses live in `packages/shared/src/generated.ts`.
 
 ```bash
 # once, and after the contracts change: in tpl-contracts
@@ -56,7 +71,7 @@ approval and a second execute being stopped (W3a).
 
 ```bash
 npx playwright install chromium         # once
-CONTRACTS_DIR=../tpl-contracts BACKEND_DIR=../pl-backend \
+# CONTRACTS_DIR / BACKEND_DIR default to tpl-contracts and pl-backend next to this repo
 DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/e2e npm run e2e
 ```
 
@@ -66,13 +81,13 @@ has it. CI runs the same test (`.github/workflows/e2e.yml`).
 
 ## Contracts
 
-`src/contracts/generated.ts` holds typed ABIs and Sepolia addresses. It is generated from a local `tpl-contracts`
+`packages/shared/src/generated.ts` holds typed ABIs and Sepolia + local addresses. It is generated from a local `tpl-contracts`
 checkout and committed:
 
 ```bash
 # in tpl-contracts
 forge build
-# here (forge must be on PATH; CONTRACTS_DIR defaults to ../tpl-contracts)
+# here (forge must be on PATH; CONTRACTS_DIR defaults to tpl-contracts next to this repo)
 npm run generate
 ```
 
@@ -80,6 +95,9 @@ npm run generate
 
 The demo runs at one public URL: **https://pl-web-xi.vercel.app**. Testnet only: the contracts, not the
 website, enforce the limits, roles and approvals.
+
+**Vercel project settings:** Root Directory = `apps/app` (W6), framework Next.js; Vercel installs from the
+repository root (npm workspaces) and builds only that app.
 
 Hosting settings (environment variables, all public by design, built into the browser bundle):
 
@@ -89,11 +107,12 @@ Hosting settings (environment variables, all public by design, built into the br
 | `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional: a Sepolia RPC URL with a browser key restricted to the demo domain |
 | `NEXT_PUBLIC_API_URL` | the signature service: `https://pl-backend-828618143163.asia-southeast1.run.app` (its `CORS_ORIGINS` lists the demo URL) |
 
-Every response carries security headers (`src/lib/securityHeaders.ts`): no framing (clickjacking), no MIME
+Every response of both apps carries security headers (`packages/shared/src/securityHeaders.ts`): no framing (clickjacking), no MIME
 sniffing, a strict referrer policy, HTTPS only. A full Content-Security-Policy comes with the production split into
 `app.` and `pay.` subdomains (D66).
 
 ## Checks
 
-`npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (the same as CI). CI also runs `npm audit` as a
+`npm run lint` (with the app-boundary check), `npm run typecheck`, `npm test`, `npm run build`, at the root: each runs
+in every workspace (the same as CI). CI also runs `npm audit` as a
 report-only step (see D65: a zod advisory inside AppKit with no fix on zod 3).
