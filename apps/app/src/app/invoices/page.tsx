@@ -14,7 +14,7 @@ export default function InvoicesPage() {
       <ul className="text-sm opacity-80">
         <li><strong>Valid payment:</strong> CLEARED and ready for the Safe to collect.</li>
         <li><strong>Invalid payment:</strong> FLAGGED for approver review.</li>
-        <li><strong>Documents:</strong> Only the document's hash is stored on-chain; the actual document stays off-chain.</li>
+        <li><strong>Documents:</strong> Only the document&apos;s hash is stored on-chain; the actual document stays off-chain.</li>
       </ul>
       <InvoicesWorkspace />
     </main>
