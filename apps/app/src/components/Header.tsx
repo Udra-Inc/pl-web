@@ -17,6 +17,9 @@ export function Header() {
           <Link href="/invoices" className="underline-offset-4 hover:underline">
             Invoices
           </Link>
+          <Link href="/escrow" className="underline-offset-4 hover:underline">
+            Escrow
+          </Link>
         </nav>
       </div>
       <ConnectButton />

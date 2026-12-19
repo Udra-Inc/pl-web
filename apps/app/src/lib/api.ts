@@ -1,4 +1,5 @@
 import { isHex, type Hex } from "viem";
+import { decisionJson, parseDecisionPackage, type DecisionPackage } from "./escrowDecisions";
 import {
   parseApprovalPackage,
   parseProposalPackage,
@@ -15,6 +16,8 @@ import {
 
 /** TanStack Query key of the open-proposals list; screens invalidate it after a write. */
 export const OPEN_PROPOSALS_KEY = ["open-proposals"] as const;
+/** TanStack Query key of the open escrow decisions (W9). */
+export const OPEN_DECISIONS_KEY = ["open-decisions"] as const;
 
 /** Built into the browser bundle; empty = no service, copy and paste only. */
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
@@ -122,6 +125,19 @@ function unreadable() {
   return new ApiError("The signature service sent an unreadable answer", 200);
 }
 
+/** A stored escrow decision (B3): its digest (the Escrow's `decisionDigest`), the package, the API's last status. */
+export type StoredDecision = { digest: Hex; package: DecisionPackage; status: string };
+
+function parseDecision(body: unknown): StoredDecision {
+  const view = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  if (typeof view.digest !== "string" || !isHex(view.digest) || typeof view.status !== "string") throw unreadable();
+  try {
+    return { digest: view.digest, package: parseDecisionPackage(view.package), status: view.status };
+  } catch (e) {
+    throw new ApiError(`The signature service sent a bad decision: ${e instanceof Error ? e.message : String(e)}`, 200);
+  }
+}
+
 export type Api = ReturnType<typeof createApi>;
 
 export function createApi(baseUrl: string, fetchFn: typeof fetch = fetch) {
@@ -157,6 +173,16 @@ export function createApi(baseUrl: string, fetchFn: typeof fetch = fetch) {
     async postApproval(proposalId: Hex, pkg: ApprovalPackage): Promise<StoredProposal> {
       const path = `/proposals/${encodeURIComponent(proposalId)}/approvals`;
       return parseStored(await request(path, { method: "POST", body: toJson(pkg) }));
+    },
+    /** Escrow decisions a maker can submit (B3). Each package is parsed and later re-checked by the maker's browser. */
+    async listOpenDecisions(): Promise<StoredDecision[]> {
+      const body = await request("/decisions?status=OPEN");
+      if (!Array.isArray(body)) throw unreadable();
+      return body.map(parseDecision);
+    },
+    /** Shares a checker's signed decision (B3). */
+    async postDecision(pkg: DecisionPackage): Promise<StoredDecision> {
+      return parseDecision(await request("/decisions", { method: "POST", body: JSON.stringify(decisionJson(pkg)) }));
     },
     /** Stores an invoice's document (B2): the raw bytes; the API keeps it only if it matches the on-chain hash. */
     async uploadDocument(invoiceId: bigint, bytes: Uint8Array, contentType: string): Promise<StoredDocument> {

@@ -59,6 +59,13 @@ form then shows the **pay link** to send: `https://<pay app>/invoice/<id>#doc=<s
 so browsers never send it to a server or in a Referer header. The list shows every invoice with the money paid
 against it (CLEARED, FLAGGED, AWAITING_VERDICT…); the issuer can cancel an unpaid one.
 
+**Escrow** (`/escrow`, W9): payments the escrow held for a person (FLAGGED, AWAITING_VERDICT) are decided by two
+APPROVERs (maker-checker, D57). One signs a clear or reject decision (EIP-712, with a reason code for a reject), shared
+through the API (B3); a second sees it under the payment, and this browser checks it again (the checker's signature,
+expiry, the payment's state, who may decide) before offering to submit it to the Escrow. The checker can't submit their
+own decision, and an invoice's issuer can't decide on its payments. Cleared payments then move to the Safe with one
+`settle`. Assigning unmatched transfers comes later.
+
 **Pay page** (`apps/pay`, `/invoice/<id>`, W8): the payer sees the invoice as it stands on-chain, downloads the
 document only after the browser has checked it against the on-chain hash (the API is untrusted), connects a wallet and
 pays: approve exactly the amount, then `payInvoice` into the Escrow. The page refuses what would only get money stuck
