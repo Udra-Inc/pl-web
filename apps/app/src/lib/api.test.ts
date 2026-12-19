@@ -162,3 +162,31 @@ describe("invoice documents (B2)", () => {
     await expect(uploadInvoiceDocument({ uploadDocument: wrongId } as never, 7n, PDF, "application/pdf", HASH)).rejects.toThrow(/different document/);
   });
 });
+
+describe("escrow decisions (B3)", () => {
+  const DIGEST = `0x${"ab".repeat(32)}`;
+  const PACKAGE = {
+    kind: "tpl-decision",
+    version: 1,
+    chainId: 31337,
+    escrow: "0x68B1D87F95878fE05B998F19b66F4baba5De1aed",
+    signed: {
+      decision: { entryId: "7", action: "CLEAR", detail: `0x${"00".repeat(32)}`, checker: "0x976EA74026E726554dB657fA54763abd0C3a0aa9", nonce: "1", deadline: "1800003600" },
+      signature: `0x${"11".repeat(65)}`,
+    },
+  };
+
+  it("lists open decisions and parses each package (bigints back as bigints)", async () => {
+    const fetchFn = vi.fn(async () => answer(200, [{ digest: DIGEST, package: PACKAGE, status: "OPEN", createdAt: "2026-12-19T00:00:00Z" }]));
+    const [stored] = await createApi(BASE, fetchFn).listOpenDecisions();
+    expect(fetchFn).toHaveBeenCalledWith(`${BASE}/decisions?status=OPEN`, expect.anything());
+    expect(stored!.package.signed.decision).toMatchObject({ entryId: 7n, action: "CLEAR", nonce: 1n });
+  });
+
+  it("refuses a malformed decision from the service (it is untrusted)", async () => {
+    const bad = { ...PACKAGE, signed: { ...PACKAGE.signed, decision: { ...PACKAGE.signed.decision, action: "SEND" } } };
+    await expect(createApi(BASE, vi.fn(async () => answer(200, [{ digest: DIGEST, package: bad, status: "OPEN" }]))).listOpenDecisions()).rejects.toThrow(
+      /bad decision/,
+    );
+  });
+});
