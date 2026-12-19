@@ -1,50 +1,45 @@
-import { getAddress, hexToString, isAddress, keccak256, parseEventLogs, zeroAddress, zeroHash, type Address, type Hex, type Log } from "viem";
+import { getAddress, isAddress, parseEventLogs, zeroAddress, type Address, type Hex, type Log } from "viem";
 import { parseAmount } from "@tpl/shared/amount";
 import { invoiceRegistryAbi } from "@tpl/shared/generated";
-import { NATIVE_ETH } from "@tpl/shared/policy";
-import { TOKENS, type Token } from "@tpl/shared/tokens";
+import { INVOICE_TOKENS, type Invoice, type InvoiceInit } from "@tpl/shared/invoices";
+
+// The parts the pay app shows too live in @tpl/shared/invoices (W8); re-exported so the app's imports stay put.
+export {
+  documentHash,
+  ENTRY_LIMIT,
+  ENTRY_STATES,
+  entriesByInvoice,
+  entryStateName,
+  INVOICE_STATUS,
+  INVOICE_TOKENS,
+  invoiceLabel,
+  newestIds,
+  reasonText,
+  type Entry,
+  type Invoice,
+  type InvoiceInit,
+} from "@tpl/shared/invoices";
 
 /**
  * Invoices (W7): the pure parts of creating and listing them. The registry holds invoices and the escrow holds the
  * money paid against them (C40–C46); the page reads both by id, newest first, so there is no event scan.
  */
 
-/** The newest invoices and escrow entries the page reads. A testnet demo stays far below; a real one would page. */
+/** The pay app's origin (W8, D66), built into the bundle; empty = the form shows no pay link. */
+export const PAY_URL = (process.env.NEXT_PUBLIC_PAY_URL ?? "").replace(/\/+$/, "");
+
+/**
+ * The link a payer opens. The document's secret token goes in the fragment (`#doc=`): browsers never send the
+ * fragment to a server, nor in a Referer header, so only the payer's browser sees it.
+ */
+export function payLink(base: string, invoiceId: bigint, docToken?: string): string {
+  return `${base}/invoice/${invoiceId}${docToken ? `#doc=${docToken}` : ""}`;
+}
+
+/** The newest invoices the page reads. A testnet demo stays far below; a real one would page. */
 export const INVOICE_LIMIT = 50;
-export const ENTRY_LIMIT = 200;
-/** Larger files take long to hash in the browser; a PDF invoice is far smaller. */
-export const MAX_DOC_BYTES = 25 * 1024 * 1024;
-
-/** The escrow takes ERC-20 tokens only, so ETH (`address(0)`) can't be an invoice token. */
-export const INVOICE_TOKENS: readonly Token[] = TOKENS.filter((t) => t.address !== NATIVE_ETH);
-
-/** IInvoiceRegistry.InvoiceStatus and IEscrow.EntryState, in contract order. */
-export const INVOICE_STATUS = ["NONE", "OPEN", "CANCELLED"] as const;
-export const ENTRY_STATES = ["NONE", "AWAITING_VERDICT", "CLEARED", "FLAGGED", "REJECTED", "SETTLED", "REFUNDED", "UNMATCHED"] as const;
-
-export type InvoiceInit = {
-  payer: Address;
-  payerChain: bigint;
-  dueDate: bigint;
-  needsVerdict: boolean;
-  token: Address;
-  amount: bigint;
-  docHash: Hex;
-};
-export type Invoice = InvoiceInit & { id: bigint; issuer: Address; status: number; paid: bigint };
-export type Entry = {
-  id: bigint;
-  invoiceId: bigint;
-  payer: Address;
-  sourceChain: bigint;
-  createdAt: bigint;
-  state: number;
-  countsToInvoice: boolean;
-  frozen: boolean;
-  token: Address;
-  amount: bigint;
-  reason: Hex;
-};
+/** The API stores documents up to 10 MB (B2, D70); a PDF invoice is far smaller. */
+export const MAX_DOC_BYTES = 10 * 1024 * 1024;
 
 export type InvoiceForm = {
   payer: string; // blank: any active payee on the payer's chain (the registry's rule)
@@ -104,40 +99,10 @@ export function buildInvoiceInit(form: InvoiceForm, now: bigint): BuiltInit {
   };
 }
 
-/** keccak256 of the document's bytes: the only trace of it on-chain. Anyone holding the file can check it. */
-export function documentHash(bytes: Uint8Array): Hex {
-  return keccak256(bytes);
-}
-
 /** The new invoice's id, from the InvoiceCreated event in the receipt; undefined if it isn't there. */
 export function createdInvoiceId(logs: Log[]): bigint | undefined {
   const [created] = parseEventLogs({ abi: invoiceRegistryAbi, eventName: "InvoiceCreated", logs });
   return created?.args.invoiceId;
-}
-
-/** Ids `count`, `count - 1`, …, newest first, at most `limit` of them (ids start at 1). */
-export function newestIds(count: bigint, limit: number): bigint[] {
-  const ids: bigint[] = [];
-  for (let id = count; id >= 1n && ids.length < limit; id--) ids.push(id);
-  return ids;
-}
-
-/** Escrow entries by the invoice they pay, oldest first. Unmatched transfers (invoice 0) are left out. */
-export function entriesByInvoice(entries: Entry[]): Map<bigint, Entry[]> {
-  const grouped = new Map<bigint, Entry[]>();
-  for (const entry of [...entries].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    if (entry.invoiceId === 0n) continue;
-    grouped.set(entry.invoiceId, [...(grouped.get(entry.invoiceId) ?? []), entry]);
-  }
-  return grouped;
-}
-
-/** What the list shows for an invoice. `paid` counts only money that wasn't rejected (C45). */
-export function invoiceLabel(invoice: Invoice, now: bigint): string {
-  if (invoice.status === 2) return "Cancelled";
-  if (invoice.paid >= invoice.amount) return "Paid";
-  if (now > invoice.dueDate) return invoice.paid > 0n ? "Overdue, partly paid" : "Overdue";
-  return invoice.paid > 0n ? "Partly paid" : "Open";
 }
 
 /** The registry's own rule: only the issuer, only while OPEN with nothing paid. */
@@ -150,16 +115,3 @@ export function canCancel(invoice: Invoice, account: Address | undefined): boole
   );
 }
 
-export function entryStateName(state: number): string {
-  return ENTRY_STATES[state] ?? `state ${state}`;
-}
-
-/** An escrow reason (`bytes32` ASCII, e.g. "PAYER_NOT_ALLOWED"); empty for none. */
-export function reasonText(reason: Hex): string {
-  if (reason === zeroHash) return "";
-  try {
-    return hexToString(reason, { size: 32 }).replace(/\0+$/, "");
-  } catch {
-    return reason;
-  }
-}

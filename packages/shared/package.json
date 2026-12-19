@@ -10,6 +10,7 @@
     "./policy": "./src/policy.ts",
     "./format": "./src/format.ts",
     "./amount": "./src/amount.ts",
+    "./invoices": "./src/invoices.ts",
     "./securityHeaders": "./src/securityHeaders.ts"
   },
   "scripts": {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, approvalsText, createApi, errorMessage, shareProposal } from "./api";
+import { keccak256 } from "viem";
+import { ApiError, approvalsText, createApi, documentErrorMessage, errorMessage, shareProposal, uploadInvoiceDocument } from "./api";
 import { approvalPackage, parseApprovalList, proposalPackage, toJson, transferCall, type Proposal } from "./proposal";
 
 const BASE = "https://api.example";
@@ -105,5 +106,59 @@ describe("approvalsText", () => {
   it("is what the Execute panel's parser reads back", () => {
     const stored = { package: PKG, status: "OPEN", approvals: [APPROVAL, APPROVAL], createdAt: "" };
     expect(parseApprovalList(approvalsText(stored))).toEqual([APPROVAL, APPROVAL]);
+  });
+});
+
+describe("invoice documents (B2)", () => {
+  const PDF = new TextEncoder().encode("%PDF-1.7\ninvoice 7");
+  const HASH = keccak256(PDF);
+  const TOKEN = "N8QhY63N9h-AGPWGqtnT1BKiW0C72XIn_Q8rBf5ANt4";
+  const STORED = { invoiceId: "7", docHash: HASH, contentType: "application/pdf", size: PDF.length, token: TOKEN, path: `/documents/${TOKEN}` };
+  const notYet = new ApiError("The service can't see this invoice on-chain: Invoice 7 does not exist", 404);
+
+  it("posts the raw bytes with their own Content-Type and parses the link", async () => {
+    const fetchFn = vi.fn(async () => answer(201, STORED));
+    const stored = await createApi(BASE, fetchFn).uploadDocument(7n, PDF, "application/pdf");
+    expect(stored).toEqual({ invoiceId: 7n, docHash: HASH, token: TOKEN });
+    expect(fetchFn).toHaveBeenCalledWith(`${BASE}/invoices/7/document`, expect.objectContaining({ method: "POST", headers: { "content-type": "application/pdf" } }));
+  });
+
+  it("refuses an answer without a well-formed token or hash (the service is untrusted)", async () => {
+    for (const bad of [{ ...STORED, token: "short" }, { ...STORED, docHash: "0x12" }, { ...STORED, invoiceId: 7 }]) {
+      await expect(createApi(BASE, vi.fn(async () => answer(201, bad))).uploadDocument(7n, PDF, "application/pdf")).rejects.toThrow(/unreadable/);
+    }
+  });
+
+  it("words refusals for documents", async () => {
+    expect(documentErrorMessage(422, { message: ["The file does not match invoice 7's document hash"] })).toBe(
+      "The service refused the document: The file does not match invoice 7's document hash",
+    );
+    expect(documentErrorMessage(413, { message: "Payload Too Large" })).toBe("The file is over the service's 10 MB limit: Payload Too Large");
+    expect(documentErrorMessage(502, { message: "x" })).toBe("The signature service couldn't read the chain: try again shortly");
+  });
+
+  it("retries while the API's RPC doesn't see the new invoice, then checks the hash it reports", async () => {
+    const uploadDocument = vi.fn().mockRejectedValueOnce(notYet).mockResolvedValueOnce({ invoiceId: 7n, docHash: HASH, token: TOKEN });
+    const wait = vi.fn(async () => {});
+    await expect(uploadInvoiceDocument({ uploadDocument } as never, 7n, PDF, "application/pdf", HASH, wait)).resolves.toMatchObject({ token: TOKEN });
+    expect(uploadDocument).toHaveBeenCalledTimes(2);
+    expect(wait).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up after 4 tries and never retries other refusals", async () => {
+    const lagging = vi.fn().mockRejectedValue(notYet);
+    await expect(uploadInvoiceDocument({ uploadDocument: lagging } as never, 7n, PDF, "application/pdf", HASH, async () => {})).rejects.toBe(notYet);
+    expect(lagging).toHaveBeenCalledTimes(4);
+    const mismatch = new ApiError("The service refused the document: The file does not match invoice 7's document hash", 422);
+    const refused = vi.fn().mockRejectedValue(mismatch);
+    await expect(uploadInvoiceDocument({ uploadDocument: refused } as never, 7n, PDF, "application/pdf", HASH, async () => {})).rejects.toBe(mismatch);
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a link for a different document or invoice than the one sent", async () => {
+    const other = vi.fn().mockResolvedValue({ invoiceId: 7n, docHash: keccak256(new Uint8Array([1])), token: TOKEN });
+    await expect(uploadInvoiceDocument({ uploadDocument: other } as never, 7n, PDF, "application/pdf", HASH)).rejects.toThrow(/different document/);
+    const wrongId = vi.fn().mockResolvedValue({ invoiceId: 8n, docHash: HASH, token: TOKEN });
+    await expect(uploadInvoiceDocument({ uploadDocument: wrongId } as never, 7n, PDF, "application/pdf", HASH)).rejects.toThrow(/different document/);
   });
 });
