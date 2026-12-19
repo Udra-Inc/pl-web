@@ -10,7 +10,7 @@ One repo, two apps, one shared package (npm workspaces):
 | Folder | What | Deployed as |
 |---|---|---|
 | `apps/app` | The internal app: dashboard, payments (operators, approvers, owners) | Vercel project `pl-web` → https://pl-web-xi.vercel.app |
-| `apps/pay` | The payer app: invoice payment pages (W8). Minimal dependencies, no wallet library yet | Its own Vercel project once W8 has content |
+| `apps/pay` | The payer app: invoice pay pages (W8), its own wallet setup (Reown AppKit, separate from the internal app's) | Its own Vercel project (Root Directory `apps/pay`) |
 | `packages/shared` | `@tpl/shared`: generated ABIs + addresses, chain and engine config, tokens, formatting, amounts, security headers (+ their tests) | — |
 
 **The apps never import each other** (`scripts/check-boundaries.mjs`, run by `npm run lint`): code both need goes in
@@ -36,6 +36,7 @@ can't run where approvers sign (D66).
 ```bash
 npm ci                                         # all workspaces, one lockfile
 cp apps/app/.env.example apps/app/.env.local   # Reown project ID (required to connect), optional RPC URL and API URL
+cp apps/pay/.env.example apps/pay/.env.local   # the same for the pay app
 npm run dev                                    # internal app, http://localhost:3000
 npm run dev:pay                                # pay app, http://localhost:3002
 ```
@@ -52,6 +53,18 @@ move money (the contracts check every signature again) and the app treats it as 
 checked exactly like a pasted one. Without `NEXT_PUBLIC_API_URL`, or when the service is down, packages move by copy
 and paste.
 
+**Invoices** (`/invoices`, W7): an OPERATOR bills a payer (amount, token, due date, optional PDF/PNG/JPEG). Only the
+document's keccak256 goes on-chain; the file goes to the API (B2), which keeps it only if it matches that hash. The
+form then shows the **pay link** to send: `https://<pay app>/invoice/<id>#doc=<secret>`. The secret sits after `#`,
+so browsers never send it to a server or in a Referer header. The list shows every invoice with the money paid
+against it (CLEARED, FLAGGED, AWAITING_VERDICT…); the issuer can cancel an unpaid one.
+
+**Pay page** (`apps/pay`, `/invoice/<id>`, W8): the payer sees the invoice as it stands on-chain, downloads the
+document only after the browser has checked it against the on-chain hash (the API is untrusted), connects a wallet and
+pays: approve exactly the amount, then `payInvoice` into the Escrow. The page refuses what would only get money stuck
+(another wallet than the billed one, more than is left, a cancelled invoice) and warns about what will be held for
+review (late, open invoices, compliance checks).
+
 ## Local chain and end-to-end test (W4)
 
 The same app runs against a local Anvil with the real contracts, deployed by `tpl-contracts`' own scripts. Addresses
@@ -65,9 +78,11 @@ npm run generate                        # Sepolia + local addresses
 ```
 
 **End-to-end test** (Playwright, `e2e/`): starts Anvil, deploys the hub, executes the time-locked members, starts the
-signature API (`pl-backend`, built) and this app built for the local chain, then runs the whole payment flow in three
-browser profiles: propose → shared → two approvals from Open proposals → execute → the payee is paid; plus a tampered
-approval and a second execute being stopped (W3a).
+API (`pl-backend`, built; documents in memory) and both apps built for the local chain (the pay app on its own port,
+a separate origin), then runs: the payment flow in three browser profiles (propose → shared → two approvals → execute
+→ the payee is paid; a tampered approval and a second execute stopped, W3a); invoices (paid → CLEARED, wrong payer →
+FLAGGED, cancel, W7); and the pay page (link with a document → verified → approve + pay → CLEARED; another wallet
+refused; a swapped or made-up document link never offered, W8).
 
 ```bash
 npx playwright install chromium         # once
@@ -106,6 +121,11 @@ Hosting settings (environment variables, all public by design, built into the br
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | the Reown project ID; add the demo domain to its allowed domains |
 | `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional: a Sepolia RPC URL with a browser key restricted to the demo domain |
 | `NEXT_PUBLIC_API_URL` | the signature service: `https://pl-backend-828618143163.asia-southeast1.run.app` (its `CORS_ORIGINS` lists the demo URL) |
+| `NEXT_PUBLIC_PAY_URL` | internal app only: the pay app's URL, for the pay links the invoice form shows |
+
+**The pay app** is a second Vercel project from the same repository: Root Directory = `apps/pay`, the same three
+`NEXT_PUBLIC_` values as above (its domain also goes on the Reown allowed domains, the RPC key's allowed origins and
+the API's `CORS_ORIGINS`).
 
 Every response of both apps carries security headers (`packages/shared/src/securityHeaders.ts`): no framing (clickjacking), no MIME
 sniffing, a strict referrer policy, HTTPS only. A full Content-Security-Policy comes with the production split into

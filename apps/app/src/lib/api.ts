@@ -1,4 +1,4 @@
-import type { Hex } from "viem";
+import { isHex, type Hex } from "viem";
 import {
   parseApprovalPackage,
   parseProposalPackage,
@@ -83,6 +83,45 @@ function parseStored(body: unknown): StoredProposal {
   }
 }
 
+/** What the API returns for a stored invoice document (B2, D70). `token` is the secret link: whoever has it can read. */
+export type StoredDocument = { invoiceId: bigint; docHash: Hex; token: string };
+
+/** The API's own document types (B2): it checks the bytes too, so this is only an early, friendlier refusal. */
+export const DOCUMENT_TYPES = ["application/pdf", "image/png", "image/jpeg"] as const;
+
+const DOCUMENT_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** Like proposals: right after `createInvoice` the API's RPC can be a block behind and not see the invoice yet. */
+const NOT_CREATED_YET = /does not exist/;
+
+function parseDocument(body: unknown): StoredDocument {
+  const view = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  if (typeof view.invoiceId !== "string" || !/^\d+$/.test(view.invoiceId)) throw unreadable();
+  if (typeof view.docHash !== "string" || !isHex(view.docHash) || view.docHash.length !== 66) throw unreadable();
+  if (typeof view.token !== "string" || !DOCUMENT_TOKEN.test(view.token)) throw unreadable();
+  return { invoiceId: BigInt(view.invoiceId), docHash: view.docHash.toLowerCase() as Hex, token: view.token };
+}
+
+const DOCUMENT_STATUS_TEXT: Record<number, string> = {
+  404: "The service can't see this invoice on-chain",
+  413: "The file is over the service's 10 MB limit",
+  415: "The service takes PDF, PNG or JPEG files only",
+  422: "The service refused the document",
+  503: "The service doesn't store documents yet",
+};
+
+/** Like `errorMessage`, worded for documents. */
+export function documentErrorMessage(status: number, body: unknown): string {
+  const prefix = DOCUMENT_STATUS_TEXT[status];
+  if (!prefix) return errorMessage(status, body);
+  const raw = typeof body === "object" && body !== null ? (body as { message?: unknown }).message : undefined;
+  const details = (Array.isArray(raw) ? raw : [raw]).filter((m): m is string => typeof m === "string" && m !== "");
+  return details.length === 0 ? prefix : `${prefix}: ${details.join("; ")}`;
+}
+
+function unreadable() {
+  return new ApiError("The signature service sent an unreadable answer", 200);
+}
+
 export type Api = ReturnType<typeof createApi>;
 
 export function createApi(baseUrl: string, fetchFn: typeof fetch = fetch) {
@@ -119,6 +158,24 @@ export function createApi(baseUrl: string, fetchFn: typeof fetch = fetch) {
       const path = `/proposals/${encodeURIComponent(proposalId)}/approvals`;
       return parseStored(await request(path, { method: "POST", body: toJson(pkg) }));
     },
+    /** Stores an invoice's document (B2): the raw bytes; the API keeps it only if it matches the on-chain hash. */
+    async uploadDocument(invoiceId: bigint, bytes: Uint8Array, contentType: string): Promise<StoredDocument> {
+      let response: Response;
+      try {
+        response = await fetchFn(`${baseUrl}/invoices/${invoiceId}/document`, {
+          method: "POST",
+          headers: { "content-type": contentType },
+          body: new Blob([bytes as BlobPart], { type: contentType }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch (e) {
+        const reason = e instanceof Error && e.name === "TimeoutError" ? "no answer in 20 s" : "network error";
+        throw new ApiError(`The signature service can't be reached (${reason})`, 0);
+      }
+      const body: unknown = await response.json().catch(() => undefined);
+      if (!response.ok) throw new ApiError(documentErrorMessage(response.status, body), response.status);
+      return parseDocument(body);
+    },
   };
 }
 
@@ -126,6 +183,33 @@ export function createApi(baseUrl: string, fetchFn: typeof fetch = fetch) {
 export const api: Api | null = API_URL ? createApi(API_URL) : null;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Uploads a new invoice's document and checks the answer: the API must report the same hash the browser computed.
+ * Retries while the API's RPC doesn't see the invoice yet (it was created a moment ago).
+ */
+export async function uploadInvoiceDocument(
+  client: Api,
+  invoiceId: bigint,
+  bytes: Uint8Array,
+  contentType: string,
+  expectedHash: Hex,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<StoredDocument> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const stored = await client.uploadDocument(invoiceId, bytes, contentType);
+      if (stored.invoiceId !== invoiceId || stored.docHash !== expectedHash.toLowerCase()) {
+        throw new ApiError("The signature service stored a different document than this one", 200);
+      }
+      return stored;
+    } catch (e) {
+      const notYet = e instanceof ApiError && e.status === 404 && NOT_CREATED_YET.test(e.message);
+      if (!notYet || attempt >= SHARE_ATTEMPTS) throw e;
+      await wait(SHARE_RETRY_MS);
+    }
+  }
+}
 
 /**
  * Share a proposal right after `propose`. Retries while the API's RPC hasn't seen the block yet, and treats

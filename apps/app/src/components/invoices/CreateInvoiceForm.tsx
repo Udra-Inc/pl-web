@@ -6,8 +6,19 @@ import { useConnection, usePublicClient, useWriteContract } from "wagmi";
 import { Card } from "@/components/Card";
 import { useMyRoles } from "@/hooks/useMyRoles";
 import { REGISTRY } from "@/hooks/useInvoices";
+import { api, DOCUMENT_TYPES, uploadInvoiceDocument } from "@/lib/api";
 import { shortReason } from "@/lib/logScan";
-import { buildInvoiceInit, createdInvoiceId, dateInputValue, documentHash, INVOICE_TOKENS, MAX_DOC_BYTES, type InvoiceForm } from "@/lib/invoices";
+import {
+  buildInvoiceInit,
+  createdInvoiceId,
+  dateInputValue,
+  documentHash,
+  INVOICE_TOKENS,
+  MAX_DOC_BYTES,
+  PAY_URL,
+  payLink,
+  type InvoiceForm,
+} from "@/lib/invoices";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { CHAIN_SELECTORS } from "@tpl/shared/policy";
 
@@ -16,12 +27,14 @@ const HUB_SELECTOR = Object.keys(CHAIN_SELECTORS).find((s) => CHAIN_SELECTORS[s]
 const USDC_INDEX = Math.max(0, INVOICE_TOKENS.findIndex((t) => t.symbol === "USDC"));
 const input = "rounded-md border border-black/15 p-2 dark:border-white/20";
 
-type Doc = { name: string; hash: Hex } | { error: string } | null;
+type Doc = { name: string; hash: Hex; bytes: Uint8Array; type: string } | { error: string } | null;
+type Upload = { state: "idle" | "uploading" } | { state: "done"; token: string } | { state: "failed"; error: string };
 
 /**
  * An OPERATOR member bills a customer (W7): payer, amount, token, due date and an optional document. Only the
- * document's keccak256 goes on-chain; the file stays with the issuer, who sends it to the payer, and anyone holding it
- * can check it against the hash in the list.
+ * document's keccak256 goes on-chain. After the invoice exists, the file goes to the API (B2, D70), which keeps it
+ * only if it matches that hash, and the form shows the pay link to send (W8): the document's secret token rides in
+ * the link's fragment.
  */
 export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined; onCreated: () => void }) {
   const { address } = useConnection();
@@ -42,10 +55,12 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<bigint | null>(null);
+  const [upload, setUpload] = useState<Upload>({ state: "idle" });
 
   const set = (patch: Partial<InvoiceForm>) => {
     setForm((f) => ({ ...f, ...patch }));
     setCreated(null);
+    setUpload({ state: "idle" });
   };
   // Until a date is picked, the default is 30 days after the chain's clock (which arrives after the first render).
   const dueDate = form.dueDate || (now === undefined ? "" : dateInputValue(now, DEFAULT_DUE_DAYS));
@@ -63,9 +78,27 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
       set({ docHash: zeroHash });
       return;
     }
-    const hash = documentHash(new Uint8Array(await file.arrayBuffer()));
-    setDoc({ name: file.name, hash });
+    if (!(DOCUMENT_TYPES as readonly string[]).includes(file.type)) {
+      setDoc({ error: "PDF, PNG or JPEG files only." });
+      set({ docHash: zeroHash });
+      return;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const hash = documentHash(bytes);
+    setDoc({ name: file.name, hash, bytes, type: file.type });
     set({ docHash: hash });
+  }
+
+  /** Sends the file to the API for invoice `id`; on failure the button below retries (the invoice already exists). */
+  async function saveDocument(id: bigint) {
+    if (!api || !doc || !("bytes" in doc)) return;
+    setUpload({ state: "uploading" });
+    try {
+      const stored = await uploadInvoiceDocument(api, id, doc.bytes, doc.type, doc.hash);
+      setUpload({ state: "done", token: stored.token });
+    } catch (e) {
+      setUpload({ state: "failed", error: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   async function create() {
@@ -73,12 +106,15 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
     setBusy(true);
     setError(null);
     setCreated(null);
+    setUpload({ state: "idle" });
     try {
       const hash = await writeContract.mutateAsync({ ...REGISTRY, functionName: "createInvoice", args: [built.init] });
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`createInvoice reverted (tx ${hash})`);
-      setCreated(createdInvoiceId(receipt.logs) ?? null);
+      const id = createdInvoiceId(receipt.logs) ?? null;
+      setCreated(id);
       onCreated();
+      if (id !== null) await saveDocument(id);
     } catch (e) {
       setError(shortReason(e));
     } finally {
@@ -137,11 +173,11 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
         </label>
         <label className="grid gap-1">
           <span className="opacity-70">Document (optional: only its hash goes on-chain)</span>
-          <input type="file" onChange={pickDocument} />
+          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={pickDocument} />
         </label>
         {doc && "hash" in doc && (
           <p className="break-all text-xs opacity-70">
-            {doc.name}: {doc.hash}. Keep the file and send it to the payer: it is not stored anywhere.
+            {doc.name}: {doc.hash}.
           </p>
         )}
         {doc && "error" in doc && <p className="text-red-600">{doc.error}</p>}
@@ -155,7 +191,45 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
         </button>
         {error && <p className="text-red-600">{error}</p>}
         {created !== null && <p className="text-green-700 dark:text-green-400">Invoice #{created.toString()} created.</p>}
+        {created !== null && doc && "bytes" in doc && !api && (
+          <p className="opacity-70">No document service is configured: send the file to the payer yourself.</p>
+        )}
+        {upload.state === "uploading" && <p className="opacity-70">Saving the document…</p>}
+        {upload.state === "failed" && created !== null && (
+          <div className="grid gap-2">
+            <p className="text-red-600">The invoice exists, but its document wasn&apos;t saved: {upload.error}</p>
+            <button className="w-fit rounded-md border border-black/15 px-3 py-1 dark:border-white/20" onClick={() => saveDocument(created)}>
+              Retry saving the document
+            </button>
+          </div>
+        )}
+        {created !== null && PAY_URL && upload.state !== "uploading" && (
+          <PayLink link={payLink(PAY_URL, created, upload.state === "done" ? upload.token : undefined)} withDocument={upload.state === "done"} />
+        )}
       </div>
     </Card>
+  );
+}
+
+/** The link to send the payer, with a copy button. With a document, the link is also the key to the file. */
+function PayLink({ link, withDocument }: { link: string; withDocument: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    await navigator.clipboard.writeText(link);
+    setCopied(true);
+  }
+  return (
+    <div className="grid gap-1">
+      <span className="opacity-70">Pay link for the payer</span>
+      <div className="flex gap-2">
+        <input className={`${input} flex-1 font-mono text-xs`} readOnly value={link} aria-label="Pay link" onFocus={(e) => e.target.select()} />
+        <button className="rounded-md border border-black/15 px-3 dark:border-white/20" onClick={copy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      {withDocument && (
+        <p className="text-xs opacity-70">Anyone with this link can open the document: send it to the payer only.</p>
+      )}
+    </div>
   );
 }

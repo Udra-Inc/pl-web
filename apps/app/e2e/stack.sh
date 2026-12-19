@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local stack for the Playwright test (W4): Anvil with Glamsterdam rules, the hub deployed by tpl-contracts' own
-# scripts (same as Sepolia), the time-locked members executed, and the signature API (pl-backend) on top.
+# scripts (same as Sepolia), the time-locked members executed, and the API (pl-backend: signatures, and invoice
+# documents since B2) on top.
 # Needs: Foundry >= 1.9.0 (D63), jq, Node 22, a Postgres for the API (DATABASE_URL), and two checkouts:
 #   CONTRACTS_DIR (default: tpl-contracts next to tpl-web, built: `forge build`) and BACKEND_DIR (default: pl-backend
 #   next to tpl-web, built:
@@ -33,9 +34,11 @@ DEPLOYMENT="$CONTRACTS_DIR/deployments/31337.json"
 node "$WEB_DIR/e2e/check-addresses.mjs" "$DEPLOYMENT" "$REPO_DIR/packages/shared/src/generated.ts"
 
 cd "$BACKEND_DIR"
-NODE_ENV=production PORT=$API_PORT MIGRATE_ON_START=true RPC_URL="$RPC" CHAIN_ID=31337 \
+# NODE_ENV=test, not production: documents (B2) use the in-memory store here, which production refuses (D70).
+NODE_ENV=test PORT=$API_PORT MIGRATE_ON_START=true RPC_URL="$RPC" CHAIN_ID=31337 \
   PAYMENT_MODULE="$(jq -r .paymentModule "$DEPLOYMENT")" POLICY_ENGINE="$(jq -r .engine "$DEPLOYMENT")" \
-  TREASURY_SAFE="$(jq -r .safe "$DEPLOYMENT")" CORS_ORIGINS=http://localhost:3100 \
+  TREASURY_SAFE="$(jq -r .safe "$DEPLOYMENT")" INVOICE_REGISTRY="$(jq -r .registry "$DEPLOYMENT")" \
+  DOCUMENT_STORE=memory CORS_ORIGINS=http://localhost:3100,http://localhost:3102 \
   node dist/main.js &
 PIDS+=($!)
 # Stop (and fail Playwright's wait) as soon as Anvil or the API exits. A loop, not `wait -n`: macOS ships bash 3.2.

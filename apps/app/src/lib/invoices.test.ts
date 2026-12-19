@@ -14,6 +14,7 @@ import {
   INVOICE_TOKENS,
   invoiceLabel,
   newestIds,
+  payLink,
   reasonText,
   type Entry,
   type Invoice,
@@ -195,5 +196,19 @@ describe("listing", () => {
     expect(entryStateName(99)).toBe("state 99");
     expect(reasonText(zeroHash)).toBe("");
     expect(reasonText(stringToHex("PAYER_NOT_ALLOWED", { size: 32 }))).toBe("PAYER_NOT_ALLOWED");
+  });
+});
+
+describe("payLink", () => {
+  it("puts the document token in the fragment, never in the path or query", () => {
+    const token = "N8QhY63N9h-AGPWGqtnT1BKiW0C72XIn_Q8rBf5ANt4";
+    const link = new URL(payLink("https://pay.example", 12n, token));
+    expect(link.pathname).toBe("/invoice/12");
+    expect(link.search).toBe("");
+    expect(link.hash).toBe(`#doc=${token}`);
+  });
+
+  it("has no fragment without a document", () => {
+    expect(payLink("https://pay.example", 3n)).toBe("https://pay.example/invoice/3");
   });
 });
