@@ -77,6 +77,7 @@ export function EscrowWorkspace() {
         </div>
       </Card>
       <SettleCard entries={entries ?? []} onSettled={refresh} />
+      <RejectedCard entries={entries ?? []} />
     </>
   );
 }
@@ -329,6 +330,30 @@ function SettleCard({ entries, onSettled }: { entries: Entry[]; onSettled: () =>
           </button>
         )}
         {error && <p className="text-red-600">{error}</p>}
+      </div>
+    </Card>
+  );
+}
+
+/** REJECTED payments wait in the escrow until their payer claims them on the pay app (W10); nothing to do here. */
+function RejectedCard({ entries }: { entries: Entry[] }) {
+  const rejected = entries.filter((entry) => stateName(entry) === "REJECTED").sort((a, b) => (a.id < b.id ? -1 : 1));
+  return (
+    <Card title="Rejected, waiting for the payer to claim">
+      <div className="grid gap-2 text-sm">
+        {rejected.length === 0 ? (
+          <p className="opacity-70">No rejected payments waiting.</p>
+        ) : (
+          <ul className="grid gap-1">
+            {rejected.map((entry) => (
+              <li key={entry.id.toString()} data-testid={`rejected-${entry.id}`}>
+                Payment #{entry.id.toString()}: {money(entry.amount, entry.token)} to {shortAddress(entry.payer)} ({reasonText(entry.reason) || "no reason"})
+                {entry.frozen && " · frozen"}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="opacity-70">Payers take this money back themselves on the pay app&apos;s Refunds page.</p>
       </div>
     </Card>
   );
