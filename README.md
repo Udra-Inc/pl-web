@@ -66,6 +66,11 @@ expiry, the payment's state, who may decide) before offering to submit it to the
 own decision, and an invoice's issuer can't decide on its payments. Cleared payments then move to the Safe with one
 `settle`. Assigning unmatched transfers comes later.
 
+**Refunds** (`apps/pay`, `/refunds`, W10): money the approvers rejected stays in the Escrow until its payer takes it
+back (`claimRefund`, pull-based). The connected payer sees their rejected payments with a **Claim** button (also next
+to the payment on the invoice page); frozen ones say why they can't be claimed, and ones paid from Base go back over
+CCIP instead. The internal `/escrow` page lists what is still waiting to be claimed.
+
 **Pay page** (`apps/pay`, `/invoice/<id>`, W8): the payer sees the invoice as it stands on-chain, downloads the
 document only after the browser has checked it against the on-chain hash (the API is untrusted), connects a wallet and
 pays: approve exactly the amount, then `payInvoice` into the Escrow. The page refuses what would only get money stuck

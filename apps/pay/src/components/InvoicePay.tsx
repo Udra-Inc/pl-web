@@ -3,17 +3,18 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { erc20Abi, formatUnits, zeroAddress, zeroHash, type Hex } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
+import { ClaimRefund } from "@/components/ClaimRefund";
 import { ConnectButton } from "@/components/ConnectButton";
 import { ESCROW, useInvoice } from "@/hooks/useInvoice";
 import { API_URL, fetchVerifiedDocument, type DocumentResult } from "@/lib/document";
+import { HUB_SELECTOR } from "@/lib/hub";
 import { checkPayment, docTokenFromHash, entryMessage, invoiceProblem, parseInvoiceId, payWarnings, recordedEntryIds, remaining } from "@/lib/pay";
 import { explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { invoiceLabel, type Entry, type Invoice } from "@tpl/shared/invoices";
-import { CHAIN_SELECTORS, chainName } from "@tpl/shared/policy";
+import { chainName } from "@tpl/shared/policy";
 import { tokenByAddress, type Token } from "@tpl/shared/tokens";
 
-const HUB_SELECTOR = BigInt(Object.keys(CHAIN_SELECTORS).find((s) => CHAIN_SELECTORS[s] === "Sepolia") ?? "0");
 const box = "grid gap-3 rounded-md border border-black/10 p-4 text-sm dark:border-white/15";
 const input = "rounded-md border border-black/15 p-2 dark:border-white/20";
 
@@ -144,7 +145,8 @@ function Loaded({
           <ul className="grid gap-2">
             {entries.map((entry) => (
               <li key={entry.id.toString()} data-testid={`entry-${entry.id}`}>
-                <span className="font-mono">{shortAddress(entry.payer)}</span> paid {money(entry.amount)}: {entryMessage(entry)}
+                <span className="font-mono">{shortAddress(entry.payer)}</span> paid {money(entry.amount)}: {entryMessage(entry)}{" "}
+                <ClaimRefund entry={entry} onClaimed={onPaid} />
               </li>
             ))}
           </ul>

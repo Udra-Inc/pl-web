@@ -25,6 +25,9 @@ export default function Home() {
         />
         <button className="rounded-md bg-foreground px-4 py-2 font-medium text-background">Open</button>
       </form>
+      <p className="text-sm opacity-80">
+        Paid and had a payment rejected? <a className="underline" href="/refunds">Take your money back</a>.
+      </p>
     </main>
   );
 }
