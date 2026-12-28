@@ -1,9 +1,565 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// CcipAdapter
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1367910C067401668B3EF5c9d87f0666efbc0E3b)
+ */
+export const ccipAdapterAbi = [
+  {
+    type: 'constructor',
+    inputs: [
+      { name: 'router', internalType: 'address', type: 'address' },
+      { name: 'engine', internalType: 'address', type: 'address' },
+      { name: 'safe', internalType: 'address', type: 'address' },
+      { name: 'escrow', internalType: 'address', type: 'address' },
+    ],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'ENGINE',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'ESCROW',
+    outputs: [{ name: '', internalType: 'contract IEscrow', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'SAFE',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      {
+        name: 'message',
+        internalType: 'struct Client.Any2EVMMessage',
+        type: 'tuple',
+        components: [
+          { name: 'messageId', internalType: 'bytes32', type: 'bytes32' },
+          {
+            name: 'sourceChainSelector',
+            internalType: 'uint64',
+            type: 'uint64',
+          },
+          { name: 'sender', internalType: 'bytes', type: 'bytes' },
+          { name: 'data', internalType: 'bytes', type: 'bytes' },
+          {
+            name: 'destTokenAmounts',
+            internalType: 'struct Client.EVMTokenAmount[]',
+            type: 'tuple[]',
+            components: [
+              { name: 'token', internalType: 'address', type: 'address' },
+              { name: 'amount', internalType: 'uint256', type: 'uint256' },
+            ],
+          },
+        ],
+      },
+    ],
+    name: 'ccipReceive',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'counterpart',
+    outputs: [
+      {
+        name: 'lane',
+        internalType: 'struct ICcipEndpoint.Counterpart',
+        type: 'tuple',
+        components: [
+          { name: 'receiver', internalType: 'address', type: 'address' },
+          { name: 'gasLimit', internalType: 'uint32', type: 'uint32' },
+        ],
+      },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'getRouter',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'isLanePaused',
+    outputs: [{ name: 'paused', internalType: 'bool', type: 'bool' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'laneAvailable',
+    outputs: [{ name: 'available', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'laneCap',
+    outputs: [
+      {
+        name: 'state',
+        internalType: 'struct LaneBucket',
+        type: 'tuple',
+        components: [
+          { name: 'capacity', internalType: 'uint256', type: 'uint256' },
+          { name: 'ratePerSecond', internalType: 'uint256', type: 'uint256' },
+          { name: 'available', internalType: 'uint256', type: 'uint256' },
+          { name: 'lastUpdate', internalType: 'uint64', type: 'uint64' },
+        ],
+      },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'capacity', internalType: 'uint256', type: 'uint256' },
+      { name: 'ratePerSecond', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'lowerLaneCap',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'pauseLane',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'payee', internalType: 'address', type: 'address' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'quotePayout',
+    outputs: [{ name: 'fee', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'payer', internalType: 'address', type: 'address' },
+      { name: 'entryId', internalType: 'uint256', type: 'uint256' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'quoteRefund',
+    outputs: [{ name: 'fee', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'payee', internalType: 'address', type: 'address' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'sendPayout',
+    outputs: [{ name: 'messageId', internalType: 'bytes32', type: 'bytes32' }],
+    stateMutability: 'payable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'payer', internalType: 'address', type: 'address' },
+      { name: 'entryId', internalType: 'uint256', type: 'uint256' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'sendRefund',
+    outputs: [{ name: 'messageId', internalType: 'bytes32', type: 'bytes32' }],
+    stateMutability: 'payable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'receiver', internalType: 'address', type: 'address' },
+      { name: 'gasLimit', internalType: 'uint32', type: 'uint32' },
+    ],
+    name: 'setCounterpart',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'capacity', internalType: 'uint256', type: 'uint256' },
+      { name: 'ratePerSecond', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'setLaneCap',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'interfaceId', internalType: 'bytes4', type: 'bytes4' }],
+    name: 'supportsInterface',
+    outputs: [{ name: '', internalType: 'bool', type: 'bool' }],
+    stateMutability: 'pure',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'unpauseLane',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'receiver',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'gasLimit',
+        internalType: 'uint32',
+        type: 'uint32',
+        indexed: false,
+      },
+    ],
+    name: 'CounterpartSet',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'token',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+      {
+        name: 'capacity',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+      {
+        name: 'ratePerSecond',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+    ],
+    name: 'LaneCapSet',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+    ],
+    name: 'LanePaused',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+    ],
+    name: 'LaneUnpaused',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      {
+        name: 'sourceChain',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'entryId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: true,
+      },
+      {
+        name: 'payer',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'invoiceId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+      {
+        name: 'holdReason',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: false,
+      },
+    ],
+    name: 'PaymentReceived',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      {
+        name: 'paymentId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'payee',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'token',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'amount',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+      { name: 'fee', internalType: 'uint256', type: 'uint256', indexed: false },
+    ],
+    name: 'PayoutSent',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      {
+        name: 'entryId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: true,
+      },
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'payer',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'token',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'amount',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+      { name: 'fee', internalType: 'uint256', type: 'uint256', indexed: false },
+    ],
+    name: 'RefundSent',
+  },
+  { type: 'error', inputs: [], name: 'FeeRefundFailed' },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'sent', internalType: 'uint256', type: 'uint256' },
+      { name: 'required', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'InsufficientFee',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'InvalidCounterpart',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'InvalidLaneCap',
+  },
+  { type: 'error', inputs: [], name: 'InvalidPayout' },
+  {
+    type: 'error',
+    inputs: [{ name: 'router', internalType: 'address', type: 'address' }],
+    name: 'InvalidRouter',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'LaneIsPaused',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotEscrow',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotLaneAdmin',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotLaneGuardian',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotSafe',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'NotTightening',
+  },
+  { type: 'error', inputs: [], name: 'ReentrancyGuardReentrantCall' },
+  {
+    type: 'error',
+    inputs: [{ name: 'token', internalType: 'address', type: 'address' }],
+    name: 'SafeERC20FailedOperation',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'UnknownLane',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'sourceChain', internalType: 'uint64', type: 'uint64' },
+      { name: 'sender', internalType: 'bytes', type: 'bytes' },
+    ],
+    name: 'UnknownSender',
+  },
+  { type: 'error', inputs: [], name: 'ZeroAddress' },
+] as const
+
+/**
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1367910C067401668B3EF5c9d87f0666efbc0E3b)
+ */
+export const ccipAdapterAddress = {
+  31337: '0x70e0bA845a1A0F2DA3359C97E0285013525FFC49',
+  11155111: '0x1367910C067401668B3EF5c9d87f0666efbc0E3b',
+} as const
+
+/**
+ * -
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1367910C067401668B3EF5c9d87f0666efbc0E3b)
+ */
+export const ccipAdapterConfig = {
+  address: ccipAdapterAddress,
+  abi: ccipAdapterAbi,
+} as const
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // CcipBnm
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x88A2d74F47a237a62e7A51cdDa67270CE381555e)
  * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
  */
 export const ccipBnmAbi = [
@@ -105,15 +661,18 @@ export const ccipBnmAbi = [
 
 /**
  * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x88A2d74F47a237a62e7A51cdDa67270CE381555e)
  * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
  */
 export const ccipBnmAddress = {
   31337: '0x8A791620dd6260079BF849Dc5567aDC3F2FdC318',
+  84532: '0x88A2d74F47a237a62e7A51cdDa67270CE381555e',
   11155111: '0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05',
 } as const
 
 /**
  * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x88A2d74F47a237a62e7A51cdDa67270CE381555e)
  * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xFd57b4ddBf88a4e07fF4e34C487b99af2Fe82a05)
  */
 export const ccipBnmConfig = {
@@ -3233,11 +3792,672 @@ export const policyGuardConfig = {
 } as const
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// SpokeGateway
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x286a7329b3bC03C4c16F0fbc3144F698b59E0DCa)
+ */
+export const spokeGatewayAbi = [
+  {
+    type: 'constructor',
+    inputs: [
+      { name: 'router', internalType: 'address', type: 'address' },
+      { name: 'hubChain', internalType: 'uint64', type: 'uint64' },
+      { name: 'initialOwner', internalType: 'address', type: 'address' },
+      { name: 'initialGuardian', internalType: 'address', type: 'address' },
+    ],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'HUB_CHAIN',
+    outputs: [{ name: '', internalType: 'uint64', type: 'uint64' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'acceptOwnership',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      {
+        name: 'message',
+        internalType: 'struct Client.Any2EVMMessage',
+        type: 'tuple',
+        components: [
+          { name: 'messageId', internalType: 'bytes32', type: 'bytes32' },
+          {
+            name: 'sourceChainSelector',
+            internalType: 'uint64',
+            type: 'uint64',
+          },
+          { name: 'sender', internalType: 'bytes', type: 'bytes' },
+          { name: 'data', internalType: 'bytes', type: 'bytes' },
+          {
+            name: 'destTokenAmounts',
+            internalType: 'struct Client.EVMTokenAmount[]',
+            type: 'tuple[]',
+            components: [
+              { name: 'token', internalType: 'address', type: 'address' },
+              { name: 'amount', internalType: 'uint256', type: 'uint256' },
+            ],
+          },
+        ],
+      },
+    ],
+    name: 'ccipReceive',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'counterpart',
+    outputs: [
+      {
+        name: 'lane',
+        internalType: 'struct ICcipEndpoint.Counterpart',
+        type: 'tuple',
+        components: [
+          { name: 'receiver', internalType: 'address', type: 'address' },
+          { name: 'gasLimit', internalType: 'uint32', type: 'uint32' },
+        ],
+      },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'getRouter',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'guardian',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'heldId', internalType: 'uint256', type: 'uint256' }],
+    name: 'heldDelivery',
+    outputs: [
+      {
+        name: 'delivery',
+        internalType: 'struct ISpokeGateway.HeldDelivery',
+        type: 'tuple',
+        components: [
+          { name: 'recipient', internalType: 'address', type: 'address' },
+          { name: 'token', internalType: 'address', type: 'address' },
+          { name: 'amount', internalType: 'uint256', type: 'uint256' },
+          { name: 'sourceChain', internalType: 'uint64', type: 'uint64' },
+          { name: 'ref', internalType: 'bytes32', type: 'bytes32' },
+          { name: 'reason', internalType: 'bytes32', type: 'bytes32' },
+        ],
+      },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'heldDeliveryCount',
+    outputs: [{ name: 'count', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'isLanePaused',
+    outputs: [{ name: 'paused', internalType: 'bool', type: 'bool' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'laneAvailable',
+    outputs: [{ name: 'available', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'laneCap',
+    outputs: [
+      {
+        name: 'state',
+        internalType: 'struct LaneBucket',
+        type: 'tuple',
+        components: [
+          { name: 'capacity', internalType: 'uint256', type: 'uint256' },
+          { name: 'ratePerSecond', internalType: 'uint256', type: 'uint256' },
+          { name: 'available', internalType: 'uint256', type: 'uint256' },
+          { name: 'lastUpdate', internalType: 'uint64', type: 'uint64' },
+        ],
+      },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'capacity', internalType: 'uint256', type: 'uint256' },
+      { name: 'ratePerSecond', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'lowerLaneCap',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'owner',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'pauseLane',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'invoiceId', internalType: 'uint256', type: 'uint256' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'payInvoice',
+    outputs: [{ name: 'messageId', internalType: 'bytes32', type: 'bytes32' }],
+    stateMutability: 'payable',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'pendingOwner',
+    outputs: [{ name: '', internalType: 'address', type: 'address' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'invoiceId', internalType: 'uint256', type: 'uint256' },
+      { name: 'payer', internalType: 'address', type: 'address' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'quotePayInvoice',
+    outputs: [{ name: 'fee', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    inputs: [],
+    name: 'renounceOwnership',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'heldId', internalType: 'uint256', type: 'uint256' },
+      { name: 'to', internalType: 'address', type: 'address' },
+    ],
+    name: 'rescueHeld',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'heldId', internalType: 'uint256', type: 'uint256' }],
+    name: 'retryDelivery',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'receiver', internalType: 'address', type: 'address' },
+      { name: 'gasLimit', internalType: 'uint32', type: 'uint32' },
+    ],
+    name: 'setCounterpart',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'newGuardian', internalType: 'address', type: 'address' }],
+    name: 'setGuardian',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'capacity', internalType: 'uint256', type: 'uint256' },
+      { name: 'ratePerSecond', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'setLaneCap',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'interfaceId', internalType: 'bytes4', type: 'bytes4' }],
+    name: 'supportsInterface',
+    outputs: [{ name: '', internalType: 'bool', type: 'bool' }],
+    stateMutability: 'pure',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'newOwner', internalType: 'address', type: 'address' }],
+    name: 'transferOwnership',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'unpauseLane',
+    outputs: [],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'receiver',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'gasLimit',
+        internalType: 'uint32',
+        type: 'uint32',
+        indexed: false,
+      },
+    ],
+    name: 'CounterpartSet',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      { name: 'ref', internalType: 'bytes32', type: 'bytes32', indexed: true },
+      {
+        name: 'recipient',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+      {
+        name: 'token',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'amount',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+    ],
+    name: 'Delivered',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'heldId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: true,
+      },
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      {
+        name: 'reason',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: false,
+      },
+    ],
+    name: 'DeliveryHeld',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'guardian',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+    ],
+    name: 'GuardianSet',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'heldId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: true,
+      },
+      { name: 'to', internalType: 'address', type: 'address', indexed: true },
+    ],
+    name: 'HeldDeliveryReleased',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+      {
+        name: 'invoiceId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: true,
+      },
+      {
+        name: 'payer',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+      {
+        name: 'token',
+        internalType: 'address',
+        type: 'address',
+        indexed: false,
+      },
+      {
+        name: 'amount',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+      { name: 'fee', internalType: 'uint256', type: 'uint256', indexed: false },
+    ],
+    name: 'InvoicePaymentSent',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+      {
+        name: 'token',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+      {
+        name: 'capacity',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+      {
+        name: 'ratePerSecond',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: false,
+      },
+    ],
+    name: 'LaneCapSet',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+    ],
+    name: 'LanePaused',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'chainSelector',
+        internalType: 'uint64',
+        type: 'uint64',
+        indexed: true,
+      },
+    ],
+    name: 'LaneUnpaused',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'previousOwner',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+      {
+        name: 'newOwner',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+    ],
+    name: 'OwnershipTransferStarted',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'previousOwner',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+      {
+        name: 'newOwner',
+        internalType: 'address',
+        type: 'address',
+        indexed: true,
+      },
+    ],
+    name: 'OwnershipTransferred',
+  },
+  { type: 'error', inputs: [], name: 'FeeRefundFailed' },
+  {
+    type: 'error',
+    inputs: [{ name: 'heldId', internalType: 'uint256', type: 'uint256' }],
+    name: 'HasRecipient',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'sent', internalType: 'uint256', type: 'uint256' },
+      { name: 'required', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'InsufficientFee',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'InvalidCounterpart',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'InvalidLaneCap',
+  },
+  { type: 'error', inputs: [], name: 'InvalidPayment' },
+  {
+    type: 'error',
+    inputs: [{ name: 'router', internalType: 'address', type: 'address' }],
+    name: 'InvalidRouter',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'LaneCapUsedUp',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'LaneIsPaused',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'heldId', internalType: 'uint256', type: 'uint256' }],
+    name: 'NoRecipient',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotLaneAdmin',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotLaneGuardian',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'chainSelector', internalType: 'uint64', type: 'uint64' },
+      { name: 'token', internalType: 'address', type: 'address' },
+    ],
+    name: 'NotTightening',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'owner', internalType: 'address', type: 'address' }],
+    name: 'OwnableInvalidOwner',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'account', internalType: 'address', type: 'address' }],
+    name: 'OwnableUnauthorizedAccount',
+  },
+  { type: 'error', inputs: [], name: 'ReentrancyGuardReentrantCall' },
+  {
+    type: 'error',
+    inputs: [{ name: 'token', internalType: 'address', type: 'address' }],
+    name: 'SafeERC20FailedOperation',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'heldId', internalType: 'uint256', type: 'uint256' }],
+    name: 'UnknownHeldDelivery',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'chainSelector', internalType: 'uint64', type: 'uint64' }],
+    name: 'UnknownLane',
+  },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'sourceChain', internalType: 'uint64', type: 'uint64' },
+      { name: 'sender', internalType: 'bytes', type: 'bytes' },
+    ],
+    name: 'UnknownSender',
+  },
+  { type: 'error', inputs: [], name: 'ZeroAddress' },
+] as const
+
+/**
+ * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x286a7329b3bC03C4c16F0fbc3144F698b59E0DCa)
+ */
+export const spokeGatewayAddress = {
+  31337: '0x9d4454B023096f34B160D6B654540c56A1F81688',
+  84532: '0x286a7329b3bC03C4c16F0fbc3144F698b59E0DCa',
+} as const
+
+/**
+ * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x286a7329b3bC03C4c16F0fbc3144F698b59E0DCa)
+ */
+export const spokeGatewayConfig = {
+  address: spokeGatewayAddress,
+  abi: spokeGatewayAbi,
+} as const
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Usdc
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e)
  * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
  */
 export const usdcAbi = [
@@ -3339,15 +4559,18 @@ export const usdcAbi = [
 
 /**
  * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e)
  * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
  */
 export const usdcAddress = {
   31337: '0xa513E6E4b8f2a923D98304ec87F64353C4D5C853',
+  84532: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   11155111: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
 } as const
 
 /**
  * -
+ * - [__View Contract on Base Sepolia Basescan__](https://sepolia.basescan.org/address/0x036CbD53842c5426634e7929541eC2318f3dCF7e)
  * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
  */
 export const usdcConfig = { address: usdcAddress, abi: usdcAbi } as const

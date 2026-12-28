@@ -82,6 +82,16 @@ describe("dueDateSeconds", () => {
 });
 
 describe("buildInvoiceInit", () => {
+  it("refuses a token the payer couldn't send from Base (W11b)", () => {
+    const BASE = "10344971235874465080";
+    const index = (symbol: string) => INVOICE_TOKENS.findIndex((t) => t.symbol === symbol);
+    expect(buildInvoiceInit(form({ payerChain: BASE, tokenIndex: index("WETH") }), NOW)).toEqual({
+      ok: false,
+      error: "WETH can't be sent from Base Sepolia: choose USDC or CCIP-BnM.",
+    });
+    for (const symbol of ["USDC", "CCIP-BnM"]) expect(buildInvoiceInit(form({ payerChain: BASE, tokenIndex: index(symbol) }), NOW).ok).toBe(true);
+  });
+
   it("builds the registry's InvoiceInit", () => {
     const built = buildInvoiceInit(form({ payer: CUSTOMER.toLowerCase(), needsVerdict: true }), NOW);
     expect(built).toEqual({

@@ -2,16 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { erc20Abi, type Address } from "viem";
 import { useBlock, useReadContract, useReadContracts } from "wagmi";
-import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
-import { escrowAbi, escrowAddress, invoiceRegistryAbi, invoiceRegistryAddress } from "@tpl/shared/generated";
+import { HUB_CHAIN_ID, REFRESH_MS, SPOKE_CHAIN_ID } from "@tpl/shared/contracts";
+import { escrowAbi, escrowAddress, invoiceRegistryAbi, invoiceRegistryAddress, spokeGatewayAbi, spokeGatewayAddress } from "@tpl/shared/generated";
 import { ENTRY_LIMIT, newestIds, type Entry, type Invoice } from "@tpl/shared/invoices";
+import { payRoute, payToken } from "@/lib/pay";
 
 export const REGISTRY = { address: invoiceRegistryAddress[HUB_CHAIN_ID], abi: invoiceRegistryAbi, chainId: HUB_CHAIN_ID } as const;
 export const ESCROW = { address: escrowAddress[HUB_CHAIN_ID], abi: escrowAbi, chainId: HUB_CHAIN_ID } as const;
+export const SPOKE = { address: spokeGatewayAddress[SPOKE_CHAIN_ID], abi: spokeGatewayAbi, chainId: SPOKE_CHAIN_ID } as const;
 
 /**
  * One invoice as the payer sees it (W8): its fields, the payments recorded against it (from the newest escrow
- * entries, like the internal list), the chain's clock, and the connected wallet's balance and allowance for its token.
+ * entries, like the internal list), the chain's clock, and the connected wallet's balance and allowance for its token
+ * on the chain it is paid from (Base for some invoices, W11b).
  */
 export function useInvoice(id: bigint, account: Address | undefined) {
   const queryClient = useQueryClient();
@@ -31,15 +34,16 @@ export function useInvoice(id: bigint, account: Address | undefined) {
     .filter((entry) => entry.invoiceId === id)
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 
-  const token = invoice?.token;
+  const token = invoice && payToken(invoice)?.address;
+  const paying = invoice && payRoute(invoice) === "spoke" ? SPOKE : ESCROW; // who pulls the tokens, and where
   const wallet = useReadContracts({
     allowFailure: false,
     query: { enabled: Boolean(account && token && invoice?.status === 1), refetchInterval: REFRESH_MS },
     contracts:
       account && token
         ? ([
-            { address: token, abi: erc20Abi, functionName: "balanceOf", args: [account], chainId: HUB_CHAIN_ID },
-            { address: token, abi: erc20Abi, functionName: "allowance", args: [account, ESCROW.address], chainId: HUB_CHAIN_ID },
+            { address: token, abi: erc20Abi, functionName: "balanceOf", args: [account], chainId: paying.chainId },
+            { address: token, abi: erc20Abi, functionName: "allowance", args: [account, paying.address], chainId: paying.chainId },
           ] as const)
         : [],
   });

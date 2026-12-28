@@ -1,5 +1,6 @@
 import { getAddress, isAddress, isHex, recoverTypedDataAddress, stringToHex, zeroAddress, zeroHash, type Address, type Hex } from "viem";
 import { ENTRY_STATES, reasonText, type Entry } from "@tpl/shared/invoices";
+import { HUB_SELECTOR } from "@tpl/shared/policy";
 import { assignDetail, DECISION_ACTIONS, decisionTypedData, type Decision, type DecisionAction } from "./decision";
 
 /**
@@ -10,6 +11,13 @@ import { assignDetail, DECISION_ACTIONS, decisionTypedData, type Decision, type 
  */
 
 type EntryState = (typeof ENTRY_STATES)[number];
+
+/** Gas for `refundCrossChain`: the estimate plus half. Sepolia charges temporary storage first and credits it later. */
+const REFUND_GAS_PERCENT = 150n;
+
+export function refundGas(estimate: bigint): bigint {
+  return (estimate * REFUND_GAS_PERCENT) / 100n;
+}
 
 /** How long a signed decision stays valid. A day: long enough for the second approver, short enough to go stale. */
 export const DECISION_LIFETIME_SECONDS = 24n * 60n * 60n;
@@ -200,4 +208,9 @@ export function settleableIds(entries: Entry[]): bigint[] {
 /** Payments waiting for a person's decision (W9 handles CLEAR and REJECT; assigning unmatched money comes later). */
 export function needsDecision(entry: Entry): boolean {
   return ["FLAGGED", "AWAITING_VERDICT"].includes(stateName(entry));
+}
+
+/** Rejected money that came over CCIP: the treasury sends it back there (`refundCrossChain`, C54). Not while frozen. */
+export function refundableToSpoke(entry: Entry): boolean {
+  return stateName(entry) === "REJECTED" && !entry.frozen && entry.sourceChain !== HUB_SELECTOR && entry.payer !== zeroAddress;
 }
