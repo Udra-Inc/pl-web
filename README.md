@@ -89,9 +89,9 @@ forge build && script/deploy-check.sh   # writes deployments/31337.json (Foundry
 npm run generate                        # Sepolia + local addresses
 ```
 
-**End-to-end test** (Playwright, `e2e/`): starts Anvil, deploys the hub, executes the time-locked members, starts the
-API (`pl-backend`, built; documents in memory) and both apps built for the local chain (the pay app on its own port,
-a separate origin), then runs: the payment flow in three browser profiles (propose → shared → two approvals → execute
+**End-to-end test** (Playwright, `e2e/`): starts Anvil, deploys the hub and the cross-chain rollout (C71) with
+their time-locked changes, starts the API (`pl-backend`, built; documents in memory) and both apps built for the local
+chain (the pay app on its own port, a separate origin), then runs: the payment flow in three browser profiles (propose → shared → two approvals → execute
 → the payee is paid; a tampered approval and a second execute stopped, W3a); invoices (paid → CLEARED, wrong payer →
 FLAGGED, cancel, W7); and the pay page (link with a document → verified → approve + pay → CLEARED; another wallet
 refused; a swapped or made-up document link never offered, W8).

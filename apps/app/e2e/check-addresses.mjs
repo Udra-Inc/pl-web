@@ -8,6 +8,8 @@ const generated = readFileSync(generatedFile, "utf8");
 const expected = {
   policyEngineAddress: deployment.engine,
   paymentModuleAddress: deployment.paymentModule,
+  invoiceRegistryAddress: deployment.registry,
+  escrowAddress: deployment.escrow,
   usdcAddress: deployment.usdc,
   treasurySafeAddress: deployment.safe,
 };
