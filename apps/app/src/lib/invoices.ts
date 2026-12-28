@@ -2,6 +2,8 @@ import { getAddress, isAddress, parseEventLogs, zeroAddress, type Address, type 
 import { parseAmount } from "@tpl/shared/amount";
 import { invoiceRegistryAbi } from "@tpl/shared/generated";
 import { INVOICE_TOKENS, type Invoice, type InvoiceInit } from "@tpl/shared/invoices";
+import { SPOKE_SELECTOR } from "@tpl/shared/policy";
+import { spokeToken } from "@tpl/shared/tokens";
 
 // The parts the pay app shows too live in @tpl/shared/invoices (W8); re-exported so the app's imports stay put.
 export {
@@ -84,6 +86,10 @@ export function buildInvoiceInit(form: InvoiceForm, now: bigint): BuiltInit {
   if (dueDate <= now) return { ok: false, error: "The due date must be in the future." };
 
   if (!/^\d+$/.test(form.payerChain)) return { ok: false, error: "Choose the payer's chain." };
+  // The registry would take it, but the payer could never pay it (W11b): the lane doesn't carry this token.
+  if (BigInt(form.payerChain) === SPOKE_SELECTOR && !spokeToken(token)) {
+    return { ok: false, error: `${token.symbol} can't be sent from Base Sepolia: choose USDC or CCIP-BnM.` };
+  }
 
   return {
     ok: true,

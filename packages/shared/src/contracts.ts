@@ -1,4 +1,4 @@
-import { foundry, sepolia } from "viem/chains";
+import { baseSepolia, foundry, sepolia } from "viem/chains";
 import { policyEngineAbi, policyEngineAddress } from "./generated";
 
 /**
@@ -8,12 +8,25 @@ import { policyEngineAbi, policyEngineAddress } from "./generated";
 export const HUB_CHAIN: "sepolia" | "anvil" = process.env.NEXT_PUBLIC_HUB_CHAIN === "anvil" ? "anvil" : "sepolia";
 export const HUB_CHAIN_ID = HUB_CHAIN === "anvil" ? foundry.id : sepolia.id;
 
+/** The spoke chain payers can pay from (C54): Base Sepolia. Locally the same Anvil plays both chains (C71). */
+export const SPOKE_CHAIN_ID = HUB_CHAIN === "anvil" ? foundry.id : baseSepolia.id;
+
 /** Anvil's default RPC unless NEXT_PUBLIC_ANVIL_RPC_URL says otherwise. */
 export const ANVIL_RPC_URL = process.env.NEXT_PUBLIC_ANVIL_RPC_URL || "http://127.0.0.1:8545";
 
 /** Etherscan page of a transaction; none for a local chain. */
 export function explorerTx(hash: string): string | undefined {
   return HUB_CHAIN === "sepolia" ? `https://sepolia.etherscan.io/tx/${hash}` : undefined;
+}
+
+/** Basescan page of a transaction on the spoke; none for a local chain. */
+export function spokeExplorerTx(hash: string): string | undefined {
+  return HUB_CHAIN === "sepolia" ? `https://sepolia.basescan.org/tx/${hash}` : undefined;
+}
+
+/** Where to follow a CCIP message between the chains; none for a local chain. */
+export function ccipMessage(messageId: string): string | undefined {
+  return HUB_CHAIN === "sepolia" ? `https://ccip.chain.link/msg/${messageId}` : undefined;
 }
 
 /** Spread into a read: `{ ...ENGINE, functionName: "hardCapUsd" }`. The engine proxy at the engine's ABI. */

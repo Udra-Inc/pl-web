@@ -5,11 +5,13 @@ import { erc20Abi, formatUnits, zeroAddress, zeroHash, type Hex } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
 import { ClaimRefund } from "@/components/ClaimRefund";
 import { ConnectButton } from "@/components/ConnectButton";
+import { OnTheWay, PayFromBase } from "@/components/PayFromBase";
 import { ESCROW, useInvoice } from "@/hooks/useInvoice";
+import { useOnTheWay } from "@/hooks/useSpokePayment";
+import { totalAmount } from "@/lib/crossChain";
 import { API_URL, fetchVerifiedDocument, type DocumentResult } from "@/lib/document";
-import { HUB_SELECTOR } from "@/lib/hub";
-import { checkPayment, docTokenFromHash, entryMessage, invoiceProblem, parseInvoiceId, payWarnings, recordedEntryIds, remaining } from "@/lib/pay";
-import { explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
+import { checkPayment, docTokenFromHash, entryMessage, invoiceProblem, parseInvoiceId, payRoute, payToken, payWarnings, recordedEntryIds, remaining } from "@/lib/pay";
+import { explorerTx, HUB_CHAIN_ID, SPOKE_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { invoiceLabel, type Entry, type Invoice } from "@tpl/shared/invoices";
 import { chainName } from "@tpl/shared/policy";
@@ -48,12 +50,13 @@ function InvoiceView({ id }: { id: bigint }) {
   const { address, chainId } = useConnection();
   const { invoice, entries, now, balance, allowance, error, refresh } = useInvoice(id, address);
   const docToken = docTokenFromHash(useHash());
+  const payChainId = invoice && payRoute(invoice) === "spoke" ? SPOKE_CHAIN_ID : HUB_CHAIN_ID;
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Invoice #{id.toString()}</h1>
-        <ConnectButton />
+        <ConnectButton chainId={payChainId} />
       </div>
       {error && <p className="text-sm text-red-600">Couldn&apos;t read the invoice from the chain. Try again in a moment.</p>}
       {!error && (!invoice || now === undefined) && <p className="text-sm opacity-70">Reading the invoice from the chain…</p>}
@@ -63,7 +66,7 @@ function InvoiceView({ id }: { id: bigint }) {
           entries={entries}
           now={now}
           docToken={docToken}
-          payer={{ account: address, onHubChain: chainId === HUB_CHAIN_ID, balance }}
+          payer={{ account: address, onPayChain: chainId === payChainId, balance }}
           allowance={allowance}
           onPaid={refresh}
         />
@@ -90,7 +93,10 @@ function Loaded({
   onPaid: () => void;
 }) {
   const token = tokenByAddress(invoice.token);
-  const problem = invoiceProblem(invoice, HUB_SELECTOR, token);
+  const problem = invoiceProblem(invoice);
+  const fromBase = payRoute(invoice) === "spoke";
+  const tokenToPay = payToken(invoice);
+  const travelling = useOnTheWay(invoice.id, fromBase && problem === null);
   // Kept here, not in the form: a payment that completes the invoice removes the form ("paid in full").
   const [paid, setPaid] = useState<Paid | null>(null);
   const money = (amount: bigint) => (token ? `${formatToken(amount, token.decimals)} ${token.symbol}` : `${amount} units`);
@@ -122,8 +128,31 @@ function Loaded({
       </section>
       <DocumentPanel invoiceId={invoice.id} docHash={invoice.docHash} token={docToken} />
       {paid && <PaidNotice paid={paid} />}
+      {fromBase && tokenToPay && problem === null && <OnTheWay payments={travelling.payments ?? []} token={tokenToPay} />}
       {problem ? (
         <p className="text-sm">{problem}</p>
+      ) : fromBase ? (
+        tokenToPay &&
+        (travelling.payments ? (
+          <PayFromBase
+            invoice={invoice}
+            token={tokenToPay}
+            now={now}
+            payer={{ ...payer, onTheWay: totalAmount(travelling.payments) }}
+            allowance={allowance}
+            onSent={() => {
+              void travelling.refresh();
+              onPaid();
+            }}
+          />
+        ) : (
+          // Paying without knowing what is already travelling could pay the invoice twice, so the form waits.
+          <p className={travelling.error ? "text-sm text-red-600" : "text-sm opacity-70"}>
+            {travelling.error
+              ? "Couldn't check whether a payment is already on its way from Base, so paying is off for now. Trying again…"
+              : "Checking for payments already on their way from Base…"}
+          </p>
+        ))
       ) : (
         token && (
           <PayForm

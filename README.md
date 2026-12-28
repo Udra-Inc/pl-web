@@ -68,14 +68,21 @@ own decision, and an invoice's issuer can't decide on its payments. Cleared paym
 
 **Refunds** (`apps/pay`, `/refunds`, W10): money the approvers rejected stays in the Escrow until its payer takes it
 back (`claimRefund`, pull-based). The connected payer sees their rejected payments with a **Claim** button (also next
-to the payment on the invoice page); frozen ones say why they can't be claimed, and ones paid from Base go back over
-CCIP instead. The internal `/escrow` page lists what is still waiting to be claimed.
+to the payment on the invoice page); frozen ones say why they can't be claimed. Money paid from Base is sent back there
+from the internal `/escrow` page (**Send back to Base Sepolia**, `refundCrossChain`, W11b): anyone may press it, pays the
+CCIP fee, and the money can only go to the recorded payer. That page also lists what is still waiting to be claimed.
 
 **Pay page** (`apps/pay`, `/invoice/<id>`, W8): the payer sees the invoice as it stands on-chain, downloads the
 document only after the browser has checked it against the on-chain hash (the API is untrusted), connects a wallet and
 pays: approve exactly the amount, then `payInvoice` into the Escrow. The page refuses what would only get money stuck
 (another wallet than the billed one, more than is left, a cancelled invoice) and warns about what will be held for
 review (late, open invoices, compliance checks).
+
+**Paying from Base** (W11b): an invoice whose payer pays from Base Sepolia is paid there, through the SpokeGateway, in USDC
+or CCIP-BnM. The page shows the CCIP fee first (paid in ETH on Base). The payment reaches the hub only when the message
+arrives, so the page reads both chains' events (`InvoicePaymentSent` minus `PaymentReceived`, by message id) and counts
+what is still travelling as paid: from any browser, and once more just before sending, it refuses to pay twice. It looks
+back about 5 hours; a message stuck for longer needs CCIP's manual execution. If the check can't be made, paying is off.
 
 ## Local chain and end-to-end test (W4)
 
@@ -94,7 +101,8 @@ their time-locked changes, starts the API (`pl-backend`, built; documents in mem
 chain (the pay app on its own port, a separate origin), then runs: the payment flow in three browser profiles (propose → shared → two approvals → execute
 → the payee is paid; a tampered approval and a second execute stopped, W3a); invoices (paid → CLEARED, wrong payer →
 FLAGGED, cancel, W7); and the pay page (link with a document → verified → approve + pay → CLEARED; another wallet
-refused; a swapped or made-up document link never offered, W8).
+refused; a swapped or made-up document link never offered, W8); and payments from Base (fee, pay, CLEARED; a stuck message
+never paid twice; a rejected payment sent back, W11b).
 
 ```bash
 npx playwright install chromium         # once
@@ -133,6 +141,7 @@ Hosting settings (environment variables, all public by design, built into the br
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | the Reown project ID; add the demo domain to its allowed domains |
 | `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional: a Sepolia RPC URL with a browser key restricted to the demo domain |
 | `NEXT_PUBLIC_API_URL` | the signature service: `https://pl-backend-828618143163.asia-southeast1.run.app` (its `CORS_ORIGINS` lists the demo URL) |
+| `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL` | pay app only, recommended: a Base Sepolia RPC URL with the same browser-key restriction (W11b) |
 | `NEXT_PUBLIC_PAY_URL` | internal app only: the pay app's URL, for the pay links the invoice form shows |
 
 **The pay app** is a second Vercel project from the same repository: Root Directory = `apps/pay`, the same three

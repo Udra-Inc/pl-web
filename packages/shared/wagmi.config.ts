@@ -9,6 +9,7 @@ import { erc20Abi, type Address } from "viem";
 // Run from packages/shared (`npm run generate` at the root): the default is a tpl-contracts checkout next to tpl-web.
 const CONTRACTS_DIR = process.env.CONTRACTS_DIR ?? "../../../tpl-contracts";
 const SEPOLIA = 11155111;
+const BASE_SEPOLIA = 84532; // the spoke (C71)
 const ANVIL = 31337; // local deploy of the same script (W4: local spin-up + Playwright); addresses are deterministic
 
 type Deployment = Record<string, unknown> & {
@@ -21,12 +22,14 @@ type Deployment = Record<string, unknown> & {
   usdc: Address;
   weth: Address;
   ccipBnm: Address;
+  ccipAdapter: Address;
 };
+type SpokeDeployment = { spokeGateway: Address; usdc: Address; ccipBnm: Address };
 
-function readDeployment(chainId: number): Deployment {
+function readDeployment<T>(chainId: number): T {
   const file = join(CONTRACTS_DIR, "deployments", `${chainId}.json`);
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as Deployment;
+    return JSON.parse(readFileSync(file, "utf8")) as T;
   } catch {
     throw new Error(
       chainId === ANVIL
@@ -35,8 +38,9 @@ function readDeployment(chainId: number): Deployment {
     );
   }
 }
-const sepolia = readDeployment(SEPOLIA);
-const anvil = readDeployment(ANVIL);
+const sepolia = readDeployment<Deployment>(SEPOLIA);
+const baseSepolia = readDeployment<SpokeDeployment>(BASE_SEPOLIA);
+const anvil = readDeployment<Deployment & SpokeDeployment>(ANVIL); // one Anvil plays both chains
 /** `{ 11155111: '0x…', 31337: '0x…' }` for one deployment key. */
 const both = (key: keyof Deployment) => ({ [SEPOLIA]: sepolia[key] as Address, [ANVIL]: anvil[key] as Address });
 
@@ -50,9 +54,9 @@ const sepoliaDeployBlock = broadcast.receipts.map((r) => BigInt(r.blockNumber)).
 export default defineConfig({
   out: "src/generated.ts",
   contracts: [
-    { name: "Usdc", abi: erc20Abi, address: both("usdc") },
+    { name: "Usdc", abi: erc20Abi, address: { ...both("usdc"), [BASE_SEPOLIA]: baseSepolia.usdc } },
     { name: "Weth", abi: erc20Abi, address: both("weth") },
-    { name: "CcipBnm", abi: erc20Abi, address: both("ccipBnm") },
+    { name: "CcipBnm", abi: erc20Abi, address: { ...both("ccipBnm"), [BASE_SEPOLIA]: baseSepolia.ccipBnm } },
   ],
   plugins: [
     foundry({
@@ -64,6 +68,8 @@ export default defineConfig({
         "PolicyGuard.sol/**",
         "InvoiceRegistry.sol/**",
         "Escrow.sol/**",
+        "CcipAdapter.sol/**",
+        "SpokeGateway.sol/**",
       ],
       deployments: { // Maps contract names to deployed addresses
         PolicyEngine: both("engine"), // the proxy: the engine's ABI at the proxy's address
@@ -71,6 +77,8 @@ export default defineConfig({
         PolicyGuard: both("guard"),
         InvoiceRegistry: both("registry"),
         Escrow: both("escrow"),
+        CcipAdapter: both("ccipAdapter"),
+        SpokeGateway: { [BASE_SEPOLIA]: baseSepolia.spokeGateway, [ANVIL]: anvil.spokeGateway },
       },
     }),
     {

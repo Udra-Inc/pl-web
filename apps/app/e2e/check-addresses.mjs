@@ -10,6 +10,8 @@ const expected = {
   paymentModuleAddress: deployment.paymentModule,
   invoiceRegistryAddress: deployment.registry,
   escrowAddress: deployment.escrow,
+  ccipAdapterAddress: deployment.ccipAdapter,
+  spokeGatewayAddress: deployment.spokeGateway,
   usdcAddress: deployment.usdc,
   treasurySafeAddress: deployment.safe,
 };

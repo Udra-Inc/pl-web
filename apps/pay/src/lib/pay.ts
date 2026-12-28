@@ -3,8 +3,8 @@ import { parseAmount } from "@tpl/shared/amount";
 import { shortAddress } from "@tpl/shared/format";
 import { escrowAbi } from "@tpl/shared/generated";
 import { reasonText, type Entry, type Invoice } from "@tpl/shared/invoices";
-import { chainName } from "@tpl/shared/policy";
-import type { Token } from "@tpl/shared/tokens";
+import { chainName, HUB_SELECTOR, SPOKE_SELECTOR } from "@tpl/shared/policy";
+import { spokeToken, tokenByAddress, type Token } from "@tpl/shared/tokens";
 
 /**
  * The pay page's rules (W8), pure so they are tested without a wallet. The Escrow never rejects a payment outright
@@ -17,40 +17,61 @@ export function remaining(invoice: Invoice): bigint {
   return invoice.paid >= invoice.amount ? 0n : invoice.amount - invoice.paid;
 }
 
+/** Where an invoice is paid: on the hub, straight into the Escrow, or from Base through the SpokeGateway (W11b). */
+export type Route = "hub" | "spoke";
+
+export function payRoute(invoice: Pick<Invoice, "payerChain">): Route | null {
+  if (invoice.payerChain === HUB_SELECTOR) return "hub";
+  return invoice.payerChain === SPOKE_SELECTOR ? "spoke" : null;
+}
+
+/** The invoice's token on the chain it is paid from: another address on Base, same symbol and decimals. */
+export function payToken(invoice: Pick<Invoice, "payerChain" | "token">): Token | undefined {
+  const hubToken = tokenByAddress(invoice.token);
+  return payRoute(invoice) === "spoke" ? spokeToken(hubToken) : hubToken;
+}
+
 /** Why this invoice can't be paid here at all, whoever is paying; null if it can. */
-export function invoiceProblem(invoice: Invoice, hubSelector: bigint, token: Token | undefined): string | null {
+export function invoiceProblem(invoice: Invoice): string | null {
   if (invoice.status === 0) return `There is no invoice #${invoice.id}.`;
   if (invoice.status === 2) return "This invoice was cancelled by its issuer.";
   if (remaining(invoice) === 0n) return "This invoice is paid in full.";
-  if (invoice.payerChain !== hubSelector) {
-    return `This invoice is to be paid from ${chainName(invoice.payerChain)}; paying from there comes later.`;
+  const route = payRoute(invoice);
+  if (route === null) return `This invoice is to be paid from ${chainName(invoice.payerChain)}, which this page doesn't support.`;
+  if (!payToken(invoice)) {
+    return route === "spoke"
+      ? `This invoice's token can't be sent from ${chainName(invoice.payerChain)}. Ask the sender for a new invoice.`
+      : "This invoice is in a token this page doesn't support.";
   }
-  if (!token) return "This invoice is in a token this page doesn't support.";
   return null;
 }
 
 export type Payer = {
   account: Address | undefined;
-  onHubChain: boolean;
-  balance: bigint | undefined; // token units; undefined while loading
+  onPayChain: boolean; // the wallet is on the chain this invoice is paid from
+  balance: bigint | undefined; // token units on that chain; undefined while loading
+  onTheWay?: bigint; // already sent from Base for this invoice, not arrived yet (W11b)
 };
 
 /** The amount the payer typed, in token units, or why it can't be paid (first problem only). Amounts in messages are
  * exact (formatUnits), never rounded: "you hold only 50" must not hide a missing 0.000001. */
 export function checkPayment(invoice: Invoice, token: Token, payer: Payer, amountText: string): { ok: true; amount: bigint } | { ok: false; error: string } {
   if (!payer.account) return { ok: false, error: "Connect a wallet to pay." };
-  if (!payer.onHubChain) return { ok: false, error: "Switch your wallet to the invoice's chain." };
+  if (!payer.onPayChain) return { ok: false, error: `Switch your wallet to ${chainName(invoice.payerChain)}.` };
   if (invoice.payer !== zeroAddress && invoice.payer.toLowerCase() !== payer.account.toLowerCase()) {
     return {
       ok: false,
       error: `This invoice is billed to ${shortAddress(invoice.payer)}. Connect that wallet: money from any other wallet is held for review.`,
     };
   }
+  if (remaining(invoice) === 0n) return { ok: false, error: "This invoice is paid in full." };
+  const sent = payer.onTheWay ?? 0n;
+  const left = remaining(invoice) - sent;
+  if (left <= 0n) return { ok: false, error: "The rest of this invoice is already on its way: don't pay it again." };
   const parsed = parseAmount(amountText, token.decimals);
   if (!parsed.ok) return { ok: false, error: parsed.error };
-  const left = remaining(invoice);
   if (parsed.value > left) {
-    return { ok: false, error: `At most ${formatUnits(left, token.decimals)} ${token.symbol}: that is what is left to pay.` };
+    return { ok: false, error: `At most ${formatUnits(left, token.decimals)} ${token.symbol}: that is what is left to pay${sent > 0n ? " after what is on its way" : ""}.` };
   }
   if (payer.balance !== undefined && payer.balance < parsed.value) {
     return { ok: false, error: `Your wallet holds only ${formatUnits(payer.balance, token.decimals)} ${token.symbol}.` };
@@ -77,8 +98,9 @@ export function recordedEntryIds(logs: Log[]): bigint[] {
 }
 
 /** One line a payer can understand, for an escrow entry of theirs. */
-export function entryMessage(entry: Pick<Entry, "state" | "reason">): string {
+export function entryMessage(entry: Pick<Entry, "state" | "reason"> & Partial<Pick<Entry, "sourceChain">>): string {
   const why = reasonText(entry.reason);
+  const otherChain = entry.sourceChain !== undefined && entry.sourceChain !== HUB_SELECTOR ? chainName(entry.sourceChain) : null;
   switch (entry.state) {
     case 1:
       return "Received: waiting for a compliance check.";
@@ -87,11 +109,11 @@ export function entryMessage(entry: Pick<Entry, "state" | "reason">): string {
     case 3:
       return `Received, but held for review${why ? ` (${why})` : ""}. The treasury's approvers decide; rejected money is refunded.`;
     case 4:
-      return `Rejected${why ? ` (${why})` : ""}: the money can be claimed back.`;
+      return `Rejected${why ? ` (${why})` : ""}: ${otherChain ? `the treasury sends the money back to ${otherChain}` : "the money can be claimed back"}.`;
     case 5:
       return "Received and settled into the treasury.";
     case 6:
-      return "Refunded.";
+      return otherChain ? `Refunded to ${otherChain}.` : "Refunded.";
     default:
       return `State ${entry.state}`;
   }

@@ -19,8 +19,8 @@ function useIsClient() {
 }
 
 /** Opens the AppKit wallet modal, shows who is connected, and offers a switch when on the wrong chain (W8; copy of the
- * internal app's W1 button, kept separate per D66). */
-export function ConnectButton() {
+ * internal app's W1 button, kept separate per D66). `chainId`: the chain this page needs; Base for some invoices. */
+export function ConnectButton({ chainId = HUB_CHAIN_ID }: { chainId?: number }) {
   const isClient = useIsClient();
   if (E2E_WALLET) return isClient ? <E2eWallet /> : <ConnectPlaceholder />;
   if (!reownProjectId) {
@@ -32,7 +32,7 @@ export function ConnectButton() {
   }
   // AppKit is created in the browser only (providers.tsx), so its hook must not run on the server.
   if (!isClient) return <ConnectPlaceholder />;
-  return <WalletButton />;
+  return <WalletButton wanted={chainId} />;
 }
 
 function ConnectPlaceholder() {
@@ -43,7 +43,7 @@ function ConnectPlaceholder() {
   );
 }
 
-function WalletButton() {
+function WalletButton({ wanted }: { wanted: number }) {
   const { open } = useAppKit();
   const { address, chainId, status } = useConnection();
   const switchChain = useSwitchChain();
@@ -62,11 +62,11 @@ function WalletButton() {
 
   return (
     <div className="flex items-center gap-3 text-sm">
-      {chainId !== HUB_CHAIN_ID && (
+      {chainId !== wanted && (
         <button
           className="rounded-md bg-amber-500 px-3 py-2 font-medium text-black disabled:opacity-50"
           disabled={switchChain.isPending}
-          onClick={() => switchChain.mutate({ chainId: HUB_CHAIN_ID })}
+          onClick={() => switchChain.mutate({ chainId: wanted })}
         >
           Switch network
         </button>

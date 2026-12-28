@@ -1,6 +1,6 @@
 import type { Address } from "viem";
 import { ccipBnmAddress, usdcAddress, wethAddress } from "./generated";
-import { HUB_CHAIN_ID } from "./contracts";
+import { HUB_CHAIN_ID, SPOKE_CHAIN_ID } from "./contracts";
 import { NATIVE_ETH } from "./policy";
 
 export type Token = { symbol: string; address: Address; decimals: number };
@@ -18,4 +18,16 @@ export const TOKENS: readonly Token[] = [
 
 export function tokenByAddress(address: Address): Token | undefined {
   return TOKENS.find((t) => t.address.toLowerCase() === address.toLowerCase());
+}
+
+/** Tokens the CCIP lane carries (C06): the same token has another address on Base. */
+const SPOKE_ADDRESSES: Record<string, Address> = {
+  USDC: usdcAddress[SPOKE_CHAIN_ID],
+  "CCIP-BnM": ccipBnmAddress[SPOKE_CHAIN_ID],
+};
+
+/** A hub token as it exists on Base; undefined if the lane doesn't carry it (WETH, ETH). */
+export function spokeToken(hubToken: Token | undefined): Token | undefined {
+  const address = hubToken && SPOKE_ADDRESSES[hubToken.symbol];
+  return address ? { ...hubToken, address } : undefined;
 }

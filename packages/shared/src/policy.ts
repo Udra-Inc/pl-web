@@ -17,9 +17,11 @@ export function priceStatusLabel(status: number): string {
 }
 
 /** CCIP chain selectors used by the hub (`DeployHub.s.sol`). */
+export const HUB_SELECTOR = 16015286601757825753n; // Sepolia, also on the local deploy
+export const SPOKE_SELECTOR = 10344971235874465080n; // Base Sepolia
 export const CHAIN_SELECTORS: Record<string, string> = {
-  "16015286601757825753": "Sepolia",
-  "10344971235874465080": "Base Sepolia",
+  [HUB_SELECTOR.toString()]: "Sepolia",
+  [SPOKE_SELECTOR.toString()]: "Base Sepolia",
 };
 
 export function chainName(selector: bigint): string {

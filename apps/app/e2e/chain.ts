@@ -1,6 +1,17 @@
-import { createPublicClient, createTestClient, createWalletClient, erc20Abi, http, parseEther, parseEventLogs, parseUnits, stringToHex, type Address } from "viem";
+import { createPublicClient, createTestClient, createWalletClient, erc20Abi, http, parseEther, parseEventLogs, parseUnits, stringToHex, type Address, type Hex } from "viem";
 import { foundry } from "viem/chains";
-import { escrowAbi, escrowAddress, invoiceRegistryAbi, invoiceRegistryAddress, treasurySafeAddress, usdcAddress } from "@tpl/shared/generated";
+import {
+  ccipAdapterAbi,
+  ccipAdapterAddress,
+  escrowAbi,
+  escrowAddress,
+  invoiceRegistryAbi,
+  invoiceRegistryAddress,
+  spokeGatewayAbi,
+  spokeGatewayAddress,
+  treasurySafeAddress,
+  usdcAddress,
+} from "@tpl/shared/generated";
 import { DECISION_ACTIONS, decisionTypedData, type Decision } from "../src/lib/decision";
 
 // Set-up straight on the local chain for the escrow tests (W9, W10): faster than the screens, which the tests drive
@@ -13,6 +24,7 @@ export const PAYEE: Address = "0xBcd4042DE499D14e55001CcbB24a551F3b954096";
 export const CUSTOMER: Address = "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a";
 export const AMOUNT = parseUnits("20", 6); // USDC
 const SEPOLIA_SELECTOR = 16015286601757825753n; // the hub's CCIP selector, also on the local deploy
+const BASE_SELECTOR = 10344971235874465080n;
 const ONE_DAY = 86_400n;
 const LOCAL_CHAIN_ID = 31337;
 
@@ -21,13 +33,15 @@ export const chain = createPublicClient({ chain: foundry, transport });
 export const USDC = usdcAddress[foundry.id];
 export const ESCROW = escrowAddress[foundry.id];
 export const SAFE = treasurySafeAddress[foundry.id];
+const SPOKE = { address: spokeGatewayAddress[foundry.id], abi: spokeGatewayAbi } as const;
+const REGISTRY = { address: invoiceRegistryAddress[foundry.id], abi: invoiceRegistryAbi } as const;
+const testClient = createTestClient({ chain: foundry, mode: "anvil", transport });
 const wallet = (account: Address) => createWalletClient({ chain: foundry, transport, account });
 
 /** Lets the test wallet send as the customer, with gas money. */
 export async function impersonateCustomer() {
-  const anvil = createTestClient({ chain: foundry, mode: "anvil", transport });
-  await anvil.impersonateAccount({ address: CUSTOMER });
-  await anvil.setBalance({ address: CUSTOMER, value: parseEther("1") });
+  await testClient.impersonateAccount({ address: CUSTOMER });
+  await testClient.setBalance({ address: CUSTOMER, value: parseEther("1") });
 }
 
 /** An invoice billed to the payee, paid by the customer: the Escrow FLAGS it (PAYER_NOT_ALLOWED). */
@@ -49,9 +63,14 @@ export async function flaggedPayment(): Promise<{ entryId: bigint; invoiceId: bi
 /** A FLAGGED payment rejected by maker-checker straight on the chain (approver 1 signs, approver 2 submits). */
 export async function rejectedPayment(reason = "WRONG_PAYER"): Promise<{ entryId: bigint; invoiceId: bigint }> {
   const payment = await flaggedPayment();
+  await rejectEntry(payment.entryId, reason);
+  return payment;
+}
+
+export async function rejectEntry(entryId: bigint, reason: string): Promise<void> {
   const now = (await chain.getBlock()).timestamp;
   const decision: Decision = {
-    entryId: payment.entryId,
+    entryId,
     action: "REJECT",
     detail: stringToHex(reason, { size: 32 }),
     checker: APPROVER_1,
@@ -63,8 +82,63 @@ export async function rejectedPayment(reason = "WRONG_PAYER"): Promise<{ entryId
   await chain.waitForTransactionReceipt({
     hash: await wallet(APPROVER_2).writeContract({ address: ESCROW, abi: escrowAbi, functionName: "reject", args: [onChain, signature] }),
   });
-  return payment;
 }
+
+// ---------- payments from Base (W11b): one Anvil plays both chains, through the contracts repo's loopback CCIP router ----------
+
+/** An invoice to be paid from Base, billed to `payer`. */
+export async function baseInvoice(payer: Address, amount = AMOUNT): Promise<bigint> {
+  const now = (await chain.getBlock()).timestamp;
+  const invoice = { payer, payerChain: BASE_SELECTOR, dueDate: now + ONE_DAY, needsVerdict: false, token: USDC, amount, docHash: `0x${"00".repeat(32)}` } as const;
+  await chain.waitForTransactionReceipt({ hash: await wallet(OPERATOR).writeContract({ ...REGISTRY, functionName: "createInvoice", args: [invoice] }) });
+  return chain.readContract({ ...REGISTRY, functionName: "invoiceCount" });
+}
+
+/** The customer lets the gateway on Base take `amount`. */
+export async function approveGateway(amount: bigint): Promise<void> {
+  const hash = await wallet(CUSTOMER).writeContract({ address: USDC, abi: erc20Abi, functionName: "approve", args: [SPOKE.address, amount] });
+  await chain.waitForTransactionReceipt({ hash });
+}
+
+/** The customer pays from Base without the screens. Returns the CCIP message id; it has arrived unless it failed. */
+export async function payFromBase(invoiceId: bigint, amount = AMOUNT): Promise<Hex> {
+  await approveGateway(amount);
+  const value = await chain.readContract({ ...SPOKE, functionName: "quotePayInvoice", args: [invoiceId, CUSTOMER, USDC, amount] });
+  const receipt = await chain.waitForTransactionReceipt({
+    hash: await wallet(CUSTOMER).writeContract({ ...SPOKE, functionName: "payInvoice", args: [invoiceId, USDC, amount], value }),
+  });
+  const [sent] = parseEventLogs({ abi: spokeGatewayAbi, eventName: "InvoicePaymentSent", logs: receipt.logs });
+  return sent!.args.messageId;
+}
+
+/**
+ * A payment that left Base and is stuck: the Escrow is broken (code that always reverts) while the message is delivered,
+ * so the delivery fails and the tokens wait in the router, as on real CCIP. Then the Escrow is put back.
+ */
+export async function stuckPaymentFromBase(invoiceId: bigint): Promise<Hex> {
+  const code = await chain.getCode({ address: ESCROW });
+  await testClient.setCode({ address: ESCROW, bytecode: "0x5f5ffd" });
+  try {
+    return await payFromBase(invoiceId);
+  } finally {
+    await testClient.setCode({ address: ESCROW, bytecode: code! });
+  }
+}
+
+/** CCIP's manual execution: deliver a failed message again. */
+export async function deliverAgain(messageId: Hex): Promise<void> {
+  const router = await chain.readContract({ address: ccipAdapterAddress[foundry.id], abi: ccipAdapterAbi, functionName: "getRouter" });
+  await chain.waitForTransactionReceipt({
+    hash: await wallet(OPERATOR).writeContract({
+      address: router,
+      abi: [{ type: "function", name: "manuallyExecute", stateMutability: "nonpayable", inputs: [{ name: "messageId", type: "bytes32" }, { name: "gasLimitOverride", type: "uint256" }], outputs: [] }],
+      functionName: "manuallyExecute",
+      args: [messageId, 0n],
+    }),
+  });
+}
+
+export const newestEntry = () => chain.readContract({ address: ESCROW, abi: escrowAbi, functionName: "entryCount" });
 
 export const usdcBalance = (account: Address) => chain.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [account] });
 export const entryState = async (entryId: bigint) => (await chain.readContract({ address: ESCROW, abi: escrowAbi, functionName: "getEntry", args: [entryId] })).state;

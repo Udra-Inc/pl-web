@@ -2,9 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { zeroAddress, zeroHash, type Address } from "viem";
+import { zeroAddress, zeroHash, type Address, type Hex } from "viem";
 import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
 import { Card } from "@/components/Card";
+import { RefundToBase } from "@/components/escrow/RefundToBase";
 import { useEscrow } from "@/hooks/useEscrow";
 import { ESCROW } from "@/hooks/useInvoices";
 import { useMyRoles } from "@/hooks/useMyRoles";
@@ -19,6 +20,7 @@ import {
   makerProblems,
   needsDecision,
   reasonCode,
+  refundableToSpoke,
   settleableIds,
   signedByChecker,
   stateName,
@@ -26,9 +28,10 @@ import {
 } from "@/lib/escrowDecisions";
 import { shortReason } from "@/lib/logScan";
 import { randomNonce } from "@/lib/proposal";
-import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
+import { ccipMessage, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { reasonText, type Entry } from "@tpl/shared/invoices";
+import { chainName, HUB_SELECTOR } from "@tpl/shared/policy";
 import { tokenByAddress } from "@tpl/shared/tokens";
 
 function money(amount: bigint, token: Address): string {
@@ -77,7 +80,7 @@ export function EscrowWorkspace() {
         </div>
       </Card>
       <SettleCard entries={entries ?? []} onSettled={refresh} />
-      <RejectedCard entries={entries ?? []} />
+      <RejectedCard entries={entries ?? []} onRefunded={refresh} />
     </>
   );
 }
@@ -113,8 +116,9 @@ function PaymentCard({
       </div>
       <p className="opacity-80">
         From <span className="font-mono">{entry.payer === zeroAddress ? "unknown" : shortAddress(entry.payer)}</span>
+        {entry.sourceChain !== HUB_SELECTOR && <> on {chainName(entry.sourceChain)}</>}
         {entry.invoiceId !== 0n && <> for invoice #{entry.invoiceId.toString()}</>}
-        {issuer && <> (issued by {shortAddress(issuer)})</>}
+        {issuer && (issuer === zeroAddress ? <> (unknown invoice: there is no such number)</> : <> (issued by {shortAddress(issuer)})</>)}
       </p>
       {entry.frozen && <p className="text-red-600">Frozen: nothing may move this payment until the treasury unfreezes it.</p>}
       {decisions.map((stored) => (
@@ -335,25 +339,51 @@ function SettleCard({ entries, onSettled }: { entries: Entry[]; onSettled: () =>
   );
 }
 
-/** REJECTED payments wait in the escrow until their payer claims them on the pay app (W10); nothing to do here. */
-function RejectedCard({ entries }: { entries: Entry[] }) {
+/**
+ * REJECTED payments. Paid on this chain: the payer claims them on the pay app (W10). Paid from Base: anyone sends them
+ * back from here over CCIP (W11b); the money can only go to the recorded payer.
+ */
+function RejectedCard({ entries, onRefunded }: { entries: Entry[]; onRefunded: () => void }) {
+  const [sent, setSent] = useState<{ entryId: bigint; messageId: Hex | undefined } | null>(null);
   const rejected = entries.filter((entry) => stateName(entry) === "REJECTED").sort((a, b) => (a.id < b.id ? -1 : 1));
   return (
-    <Card title="Rejected, waiting for the payer to claim">
+    <Card title="Rejected, waiting to go back to the payer">
       <div className="grid gap-2 text-sm">
         {rejected.length === 0 ? (
           <p className="opacity-70">No rejected payments waiting.</p>
         ) : (
-          <ul className="grid gap-1">
+          <ul className="grid gap-2">
             {rejected.map((entry) => (
               <li key={entry.id.toString()} data-testid={`rejected-${entry.id}`}>
                 Payment #{entry.id.toString()}: {money(entry.amount, entry.token)} to {shortAddress(entry.payer)} ({reasonText(entry.reason) || "no reason"})
+                {entry.sourceChain !== HUB_SELECTOR && ` on ${chainName(entry.sourceChain)}`}
                 {entry.frozen && " · frozen"}
+                {refundableToSpoke(entry) && (
+                  <RefundToBase
+                    entry={entry}
+                    onSent={(messageId) => {
+                      setSent({ entryId: entry.id, messageId });
+                      onRefunded();
+                    }}
+                  />
+                )}
               </li>
             ))}
           </ul>
         )}
-        <p className="opacity-70">Payers take this money back themselves on the pay app&apos;s Refunds page.</p>
+        {sent && (
+          <p className="text-green-700 dark:text-green-400" data-testid="refund-sent">
+            Payment #{sent.entryId.toString()} is on its way back to its payer.{" "}
+            {sent.messageId && ccipMessage(sent.messageId) && (
+              <a className="underline" href={ccipMessage(sent.messageId)} target="_blank" rel="noreferrer">
+                Follow it
+              </a>
+            )}
+          </p>
+        )}
+        <p className="opacity-70">
+          Money paid on Sepolia: the payer takes it back on the pay app&apos;s Refunds page. Money paid from Base: send it back from here.
+        </p>
       </div>
     </Card>
   );
