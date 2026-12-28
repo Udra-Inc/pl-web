@@ -127,7 +127,7 @@ export const ccipBnmConfig = {
 
 /**
  * -
- * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xBE091Dd5fe291342FF845a314AF754Cd99697251)
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x38F49Def203c105c1F2D58c09d61236874F12E0A)
  */
 export const escrowAbi = [
   {
@@ -402,6 +402,20 @@ export const escrowAbi = [
   {
     type: 'function',
     inputs: [
+      { name: 'sourceChain', internalType: 'uint64', type: 'uint64' },
+      { name: 'payer', internalType: 'address', type: 'address' },
+      { name: 'invoiceId', internalType: 'uint256', type: 'uint256' },
+      { name: 'token', internalType: 'address', type: 'address' },
+      { name: 'amount', internalType: 'uint256', type: 'uint256' },
+      { name: 'holdReason', internalType: 'bytes32', type: 'bytes32' },
+    ],
+    name: 'onCrossChainPayment',
+    outputs: [{ name: 'entryId', internalType: 'uint256', type: 'uint256' }],
+    stateMutability: 'nonpayable',
+  },
+  {
+    type: 'function',
+    inputs: [
       { name: 'invoiceId', internalType: 'uint256', type: 'uint256' },
       { name: 'token', internalType: 'address', type: 'address' },
       { name: 'amount', internalType: 'uint256', type: 'uint256' },
@@ -459,6 +473,13 @@ export const escrowAbi = [
   },
   {
     type: 'function',
+    inputs: [{ name: 'entryId', internalType: 'uint256', type: 'uint256' }],
+    name: 'refundCrossChain',
+    outputs: [{ name: 'messageId', internalType: 'bytes32', type: 'bytes32' }],
+    stateMutability: 'payable',
+  },
+  {
+    type: 'function',
     inputs: [
       {
         name: 'decision',
@@ -509,6 +530,25 @@ export const escrowAbi = [
     name: 'unfreeze',
     outputs: [],
     stateMutability: 'nonpayable',
+  },
+  {
+    type: 'event',
+    anonymous: false,
+    inputs: [
+      {
+        name: 'entryId',
+        internalType: 'uint256',
+        type: 'uint256',
+        indexed: true,
+      },
+      {
+        name: 'messageId',
+        internalType: 'bytes32',
+        type: 'bytes32',
+        indexed: true,
+      },
+    ],
+    name: 'CrossChainRefundSent',
   },
   {
     type: 'event',
@@ -742,6 +782,7 @@ export const escrowAbi = [
     inputs: [{ name: 'account', internalType: 'address', type: 'address' }],
     name: 'IssuerCannotDecide',
   },
+  { type: 'error', inputs: [], name: 'NoAdapter' },
   {
     type: 'error',
     inputs: [{ name: 'entryId', internalType: 'uint256', type: 'uint256' }],
@@ -754,6 +795,11 @@ export const escrowAbi = [
       { name: 'nonce', internalType: 'uint256', type: 'uint256' },
     ],
     name: 'NonceAlreadyUsed',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'caller', internalType: 'address', type: 'address' }],
+    name: 'NotAdapter',
   },
   {
     type: 'error',
@@ -798,6 +844,11 @@ export const escrowAbi = [
   },
   {
     type: 'error',
+    inputs: [{ name: 'entryId', internalType: 'uint256', type: 'uint256' }],
+    name: 'RefundIsSameChain',
+  },
+  {
+    type: 'error',
     inputs: [{ name: 'token', internalType: 'address', type: 'address' }],
     name: 'SafeERC20FailedOperation',
   },
@@ -814,21 +865,29 @@ export const escrowAbi = [
     ],
     name: 'VerdictNotDue',
   },
+  {
+    type: 'error',
+    inputs: [
+      { name: 'sent', internalType: 'uint256', type: 'uint256' },
+      { name: 'required', internalType: 'uint256', type: 'uint256' },
+    ],
+    name: 'WrongRefundFee',
+  },
   { type: 'error', inputs: [], name: 'ZeroAddress' },
 ] as const
 
 /**
  * -
- * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xBE091Dd5fe291342FF845a314AF754Cd99697251)
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x38F49Def203c105c1F2D58c09d61236874F12E0A)
  */
 export const escrowAddress = {
-  31337: '0x68B1D87F95878fE05B998F19b66F4baba5De1aed',
-  11155111: '0xBE091Dd5fe291342FF845a314AF754Cd99697251',
+  31337: '0x998abeb3E57409262aE5b751f60747921B33613E',
+  11155111: '0x38F49Def203c105c1F2D58c09d61236874F12E0A',
 } as const
 
 /**
  * -
- * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xBE091Dd5fe291342FF845a314AF754Cd99697251)
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0x38F49Def203c105c1F2D58c09d61236874F12E0A)
  */
 export const escrowConfig = { address: escrowAddress, abi: escrowAbi } as const
 
@@ -838,7 +897,7 @@ export const escrowConfig = { address: escrowAddress, abi: escrowAbi } as const
 
 /**
  * -
- * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcF76725364C8794486223edE03cE5ec42c00062f)
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xAe2A6b70dcd391248677a1e3551Bc4a71260E685)
  */
 export const invoiceRegistryAbi = [
   {
@@ -1076,16 +1135,16 @@ export const invoiceRegistryAbi = [
 
 /**
  * -
- * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcF76725364C8794486223edE03cE5ec42c00062f)
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xAe2A6b70dcd391248677a1e3551Bc4a71260E685)
  */
 export const invoiceRegistryAddress = {
-  31337: '0x9A9f2CCfdE556A7E9Ff0848998Aa4a0CFD8863AE',
-  11155111: '0xcF76725364C8794486223edE03cE5ec42c00062f',
+  31337: '0x95401dc811bb5740090279Ba06cfA8fcF6113778',
+  11155111: '0xAe2A6b70dcd391248677a1e3551Bc4a71260E685',
 } as const
 
 /**
  * -
- * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xcF76725364C8794486223edE03cE5ec42c00062f)
+ * - [__View Contract on Sepolia Etherscan__](https://sepolia.etherscan.io/address/0xAe2A6b70dcd391248677a1e3551Bc4a71260E685)
  */
 export const invoiceRegistryConfig = {
   address: invoiceRegistryAddress,
@@ -2760,6 +2819,11 @@ export const policyEngineAbi = [
       { name: 'neededRole', internalType: 'bytes32', type: 'bytes32' },
     ],
     name: 'AccessControlUnauthorizedAccount',
+  },
+  {
+    type: 'error',
+    inputs: [{ name: 'reason', internalType: 'bytes', type: 'bytes' }],
+    name: 'AdapterCallFailed',
   },
   {
     type: 'error',

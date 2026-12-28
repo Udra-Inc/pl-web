@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local stack for the Playwright test (W4): Anvil with Glamsterdam rules, the hub deployed by tpl-contracts' own
-# scripts (same as Sepolia), the time-locked members executed, and the API (pl-backend: signatures, and invoice
+# scripts (same as Sepolia), the time-locked members executed, the cross-chain rollout (C71: it replaces the registry
+# and the escrow, so the app must run against those), and the API (pl-backend: signatures, and invoice
 # documents since B2, escrow decisions since B3) on top.
 # Needs: Foundry >= 1.9.0 (D63), jq, Node 22, a Postgres for the API (DATABASE_URL), and two checkouts:
 #   CONTRACTS_DIR (default: tpl-contracts next to tpl-web, built: `forge build`) and BACKEND_DIR (default: pl-backend
@@ -24,10 +25,20 @@ for _ in $(seq 1 50); do cast chain-id --rpc-url "$RPC" > /dev/null 2>&1 && brea
 
 cd "$CONTRACTS_DIR"
 export FOUNDRY_HARDFORK=amsterdam
-forge script script/DeployHub.s.sol --rpc-url "$RPC" --broadcast --slow > /dev/null
-cast rpc evm_increaseTime "$CHANGE_DELAY" --rpc-url "$RPC" > /dev/null
-cast rpc evm_mine --rpc-url "$RPC" > /dev/null
-forge script script/ExecuteChanges.s.sol --rpc-url "$RPC" --broadcast --slow > /dev/null
+run_script() { forge script "script/$1.s.sol" --rpc-url "$RPC" --broadcast --slow > /dev/null; }
+execute_after_delay() {
+  cast rpc evm_increaseTime "$CHANGE_DELAY" --rpc-url "$RPC" > /dev/null
+  cast rpc evm_mine --rpc-url "$RPC" > /dev/null
+  run_script ExecuteChanges
+}
+# Same scripts, same order as tpl-contracts' script/deploy-check.sh: the addresses in generated.ts come from there.
+run_script DeployHub
+execute_after_delay
+run_script DeployHubCcip
+execute_after_delay
+run_script DeploySpoke
+run_script QueueLanes
+execute_after_delay
 
 # The web app has the local addresses built in (packages/shared/src/generated.ts): stop early if this deploy moved them.
 DEPLOYMENT="$CONTRACTS_DIR/deployments/31337.json"
