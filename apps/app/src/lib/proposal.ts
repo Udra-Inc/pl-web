@@ -58,6 +58,84 @@ export function describeCall(call: Call): DescribedCall {
   }
 }
 
+// ---------- payouts to another chain (W11c): two linked calls ----------
+
+const SEND_PAYOUT_ABI = [
+  {
+    type: "function",
+    name: "sendPayout",
+    stateMutability: "payable",
+    inputs: [
+      { name: "chainSelector", type: "uint64" },
+      { name: "payee", type: "address" },
+      { name: "token", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "messageId", type: "bytes32" }],
+  },
+] as const;
+
+export type Payout = { chainSelector: bigint; payee: Address; token: Address; amount: bigint; maxFee: bigint };
+
+/**
+ * A payment to a payee on another chain (C52): the Safe lets our CCIP adapter take exactly `amount`, then the adapter
+ * sends it. `maxFee` is the ETH sent along for CCIP; the adapter returns what the fee didn't use to the Safe.
+ */
+export function payoutCalls(adapter: Address, payout: Payout): Call[] {
+  const { chainSelector, payee, token, amount, maxFee } = payout;
+  return [
+    {
+      target: token,
+      value: 0n,
+      data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [adapter, amount] }),
+      operation: CALL_OPERATION,
+    },
+    {
+      target: adapter,
+      value: maxFee,
+      data: encodeFunctionData({ abi: SEND_PAYOUT_ABI, functionName: "sendPayout", args: [chainSelector, payee, token, amount] }),
+      operation: CALL_OPERATION,
+    },
+  ];
+}
+
+export type DescribedPayment = DescribedCall | ({ kind: "payout"; adapter: Address } & Payout);
+
+/**
+ * What the calls do together. An `approve` is only fine as the first half of a payout: directly followed by
+ * `sendPayout` on the very contract it approves, for the same token and the same amount. Any other approve, and any
+ * `sendPayout` without its approve, stays "unknown".
+ */
+export function describePayments(calls: readonly Call[]): DescribedPayment[] {
+  const described: DescribedPayment[] = [];
+  for (let i = 0; i < calls.length; i++) {
+    const payout = i + 1 < calls.length ? describePayout(calls[i]!, calls[i + 1]!) : null;
+    if (payout) {
+      described.push(payout);
+      i++; // both calls are this one payment
+    } else {
+      described.push(describeCall(calls[i]!));
+    }
+  }
+  return described;
+}
+
+function describePayout(approve: Call, send: Call): DescribedPayment | null {
+  if (approve.operation !== CALL_OPERATION || send.operation !== CALL_OPERATION || approve.value !== 0n) return null;
+  try {
+    const allowed = decodeFunctionData({ abi: erc20Abi, data: approve.data });
+    const sent = decodeFunctionData({ abi: SEND_PAYOUT_ABI, data: send.data });
+    if (allowed.functionName !== "approve") return null;
+    const [spender, allowance] = allowed.args;
+    const [chainSelector, payee, token, amount] = sent.args;
+    const linked =
+      getAddress(spender) === getAddress(send.target) && getAddress(token) === getAddress(approve.target) && allowance === amount;
+    return linked ? { kind: "payout", adapter: getAddress(send.target), chainSelector, payee, token, amount, maxFee: send.value } : null;
+  } catch {
+    return null;
+  }
+}
+
 const CALLS_ABI = [
   {
     type: "tuple[]",
@@ -233,10 +311,12 @@ export function approvalPackage(signed: SignedApproval): ApprovalPackage {
  * Checks a pasted proposal package against what this app trusts (its own module, chain and Safe), not against the
  * package itself: the wallet shows approvers only hashes, so this is where they learn what they sign. Returns the
  * problems found; empty means the package is internally consistent. The chain check (stored proposal) is separate.
+ * `adapter`: our CCIP adapter, for payouts to other chains. The web app always passes it. The API doesn't know it and
+ * may leave it out: it only stores packages the module already accepted on-chain, and the app checks them again.
  */
 export function checkProposalPackage(
   pkg: ProposalPackage,
-  trusted: { module: Address; chainId: number; safe: Address },
+  trusted: { module: Address; chainId: number; safe: Address; adapter?: Address },
 ): string[] {
   const problems: string[] = [];
   if (pkg.chainId !== trusted.chainId) problems.push(`Wrong chain: ${pkg.chainId}`);
@@ -246,7 +326,11 @@ export function checkProposalPackage(
   if (proposalId(trusted.module, trusted.chainId, pkg.proposal) !== pkg.proposalId) {
     problems.push("The proposal id doesn't match the proposal");
   }
-  if (pkg.calls.some((c) => describeCall(c).kind === "unknown")) problems.push("A call is not a plain payment");
+  const payments = describePayments(pkg.calls);
+  if (payments.some((p) => p.kind === "unknown")) problems.push("A call is not a plain payment");
+  for (const p of payments) {
+    if (p.kind === "payout" && trusted.adapter && p.adapter !== getAddress(trusted.adapter)) problems.push(`Unknown CCIP adapter ${p.adapter}`);
+  }
   return problems;
 }
 

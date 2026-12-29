@@ -2,16 +2,22 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { usePublicClient, useWriteContract } from "wagmi";
+import type { PublicClient } from "viem";
+import { useConnection, usePublicClient, useWriteContract } from "wagmi";
 import { Card } from "@/components/Card";
+import { PayoutNotes } from "@/components/payments/PayoutNotes";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { VerdictLine } from "@/components/payments/VerdictLine";
-import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+import { ccipAdapterAddress, paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+import { readPayoutChecks, usePayoutChecks } from "@/hooks/usePayoutChecks";
+import { PAYOUTS_KEY } from "@/hooks/usePayouts";
 import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
 import { useVerdict } from "@/hooks/useVerdict";
 import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortAddress } from "@tpl/shared/format";
+import { withGasMargin } from "@/lib/gas";
+import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { badSigners, chainProblems } from "@/lib/proposalChecks";
 import {
   checkProposalPackage,
@@ -24,7 +30,7 @@ import {
 } from "@/lib/proposal";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
-const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID] };
+const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID], adapter: ccipAdapterAddress[HUB_CHAIN_ID] };
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -35,6 +41,7 @@ function errorText(e: unknown): string {
  * and the guard check everything again (W3, B1b).
  */
 export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { initialProposal?: string; initialApprovals?: string }) {
+  const { address } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
   const queryClient = useQueryClient();
@@ -51,7 +58,7 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
   if (proposalText.trim() !== "") {
     try {
       pkg = parseProposalPackage(proposalText);
-      problems.push(...checkProposalPackage(pkg, TRUSTED));
+      problems.push(...checkProposalPackage(pkg, TRUSTED), ...payoutsIn(pkg.calls).flatMap((payout) => routeProblem(payout) ?? []));
     } catch (e) {
       problems.push(`Proposal: ${errorText(e)}`);
     }
@@ -71,6 +78,11 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
   } catch (e) {
     problems.push(errorText(e));
   }
+
+  // W11c: the CCIP fee and the lane, on both chains; only for a package that is fine by itself
+  const payouts = problems.length === 0 ? payoutsIn(pkg?.calls) : [];
+  const checks = usePayoutChecks(payouts);
+  const payoutReady = payouts.length === 0 || checks.data?.problems.length === 0;
 
   // W3a: the module's record (executed, cancelled, expired) and each approval's real signer, before any transaction.
   const stored = useStoredProposal(pkg?.proposalId);
@@ -98,17 +110,25 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
       const fresh = (await stored.refetch()).data;
       const blocked = fresh ? chainProblems(fresh, pkg, nowSeconds()) : ["Could not read the proposal on-chain"];
       if (blocked.length > 0) throw new Error(blocked.join("; "));
-      const hash = await writeContract.mutateAsync({
+      const call = {
         address: MODULE,
         abi: paymentModuleAbi,
-        chainId: HUB_CHAIN_ID,
         functionName: "execute",
         args: [pkg.proposalId, pkg.calls, sorted],
-      });
+      } as const;
+      if (payouts.length > 0) {
+        const now = await readPayoutChecks(client as PublicClient, payouts);
+        if (now.problems.length > 0) throw new Error(now.problems.join("; "));
+      }
+      const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address })); // also fails here, for free, if it would revert
+      const hash = await writeContract.mutateAsync({ ...call, chainId: HUB_CHAIN_ID, gas });
       setTxHash(hash);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("execute reverted: nothing was paid");
-      await queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY }); // the service drops it from the list
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY }), // the service drops it from the list
+        payouts.length > 0 && queryClient.invalidateQueries({ queryKey: PAYOUTS_KEY }), // and it shows as sent to Base
+      ]);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -129,6 +149,7 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
         </label>
         {pkg && <PaymentSummary calls={pkg.calls} />}
         {verdict.data && <VerdictLine verdict={verdict.data} />}
+        {payouts.length > 0 && <PayoutNotes problems={checks.data?.problems} warnings={checks.data?.warnings} error={checks.error} />}
         {pkg && (
           <p>
             Approvals: {sorted.length} of {needed} needed
@@ -142,7 +163,7 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
             ))}
           </ul>
         )}
-        <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!pkg || problems.length > 0 || !enough || busy || checking} onClick={execute}>
+        <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!pkg || problems.length > 0 || !enough || busy || checking || !payoutReady} onClick={execute}>
           {busy ? "Executing…" : checking ? "Checking…" : "Execute payment"}
         </button>
         {txHash &&

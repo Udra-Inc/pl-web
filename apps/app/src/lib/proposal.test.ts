@@ -1,16 +1,18 @@
-import { hashTypedData, type Hex } from "viem";
+import { hashTypedData, toFunctionSelector, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 import {
   approvalPackage,
   approvalTypedData,
   checkProposalPackage,
   describeCall,
+  describePayments,
   intentHash,
   MAX_PROPOSAL_TTL_SECONDS,
   PROPOSAL_LIFETIME_SECONDS,
   parseApprovalList,
   parseApprovalPackage,
   parseProposalPackage,
+  payoutCalls,
   proposalId,
   proposalPackage,
   sortApprovals,
@@ -18,6 +20,7 @@ import {
   transferCall,
   type Approval,
   type Call,
+  type Payout,
   type Proposal,
   type SignedApproval,
 } from "./proposal";
@@ -172,5 +175,51 @@ describe("proposal lifetime", () => {
   it("stays under the module's MAX_PROPOSAL_TTL (24 h), else propose reverts with InvalidDeadline", () => {
     expect(MAX_PROPOSAL_TTL_SECONDS).toBe(86_400n);
     expect(PROPOSAL_LIFETIME_SECONDS).toBeLessThan(MAX_PROPOSAL_TTL_SECONDS);
+  });
+});
+
+describe("payouts to another chain (W11c)", () => {
+  const ADAPTER = "0x70e0bA845a1A0F2DA3359C97E0285013525FFC49";
+  const OTHER = "0x3333333333333333333333333333333333333333";
+  const PAYOUT: Payout = {
+    chainSelector: 10344971235874465080n,
+    payee: "0x2222222222222222222222222222222222222222",
+    token: "0x1111111111111111111111111111111111111111",
+    amount: 1_000_000n,
+    maxFee: 500n,
+  };
+  const calls = payoutCalls(ADAPTER, PAYOUT);
+  const [approve, send] = calls as [Call, Call];
+
+  it("is approve + sendPayout, read back as one payment with its fee", () => {
+    expect(approve).toMatchObject({ target: PAYOUT.token, value: 0n, operation: 0 });
+    expect(send).toMatchObject({ target: ADAPTER, value: 500n, operation: 0 });
+    expect(send.data.slice(0, 10)).toBe(toFunctionSelector("sendPayout(uint64,address,address,uint256)"));
+    expect(describePayments(calls)).toEqual([{ kind: "payout", adapter: ADAPTER, ...PAYOUT }]);
+    expect(describePayments([transferCall(PAYOUT.token, OTHER, 1n), ...calls]).map((p) => p.kind)).toEqual(["erc20", "payout"]);
+  });
+
+  it("only a matching pair counts: another spender, amount or token, a lone half, or a gap is unknown", () => {
+    const wrong: Call[][] = [
+      [payoutCalls(OTHER, PAYOUT)[0]!, send], // approves someone else
+      [payoutCalls(ADAPTER, { ...PAYOUT, amount: 2n ** 256n - 1n })[0]!, send], // approves more than it sends
+      [payoutCalls(ADAPTER, { ...PAYOUT, token: OTHER })[0]!, send], // approves another token
+      [approve],
+      [send],
+      [send, approve],
+      [approve, transferCall(PAYOUT.token, OTHER, 1n), send],
+      [approve, { ...send, operation: 1 }],
+      [{ ...approve, value: 1n }, send],
+    ];
+    for (const list of wrong) expect(describePayments(list).some((p) => p.kind === "unknown")).toBe(true);
+  });
+
+  it("a package with a payout passes for our adapter only", () => {
+    const pkg = proposalPackage(MODULE, CHAIN, calls, { ...PROPOSAL, intentHash: intentHash(SAFE, CHAIN, calls) });
+    const trusted = { module: MODULE, chainId: CHAIN, safe: SAFE } as const;
+    expect(checkProposalPackage(pkg, { ...trusted, adapter: ADAPTER })).toEqual([]);
+    expect(checkProposalPackage(pkg, { ...trusted, adapter: OTHER })).toEqual([`Unknown CCIP adapter ${ADAPTER}`]);
+    expect(checkProposalPackage(pkg, trusted)).toEqual([]); // the API: shape only
+    expect(parseProposalPackage(toJson(pkg))).toEqual(pkg);
   });
 });

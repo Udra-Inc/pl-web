@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createPublicClient, erc20Abi, http } from "viem";
 import { foundry } from "viem/chains";
 import { treasurySafeAddress, usdcAddress } from "@tpl/shared/generated";
+import { HUB_SELECTOR } from "@tpl/shared/policy";
 
 // Anvil's default accounts, as DeployHub's local config uses them (05b §1.9): operator = 5, approvers = 6, 7, 8,
 // payee = 10. Anvil holds their keys, so the test wallet never sees one.
@@ -34,7 +35,7 @@ test.describe.serial("payment above the auto limit: propose → 2 approvals → 
     safeBefore = await usdcBalance(treasurySafeAddress[foundry.id]);
     const page = await openAs(browser, OPERATOR);
     const propose = section(page, "1 · Propose a payment");
-    await propose.getByLabel("Payee (active, on Sepolia)").selectOption(PAYEE);
+    await propose.getByLabel("Payee (active)").selectOption(`${HUB_SELECTOR}:${PAYEE}`);
     await propose.getByLabel("Token").selectOption({ label: "USDC" });
     await propose.getByLabel("Amount").fill(AMOUNT);
     await expect(propose.getByText("NEEDS_APPROVAL")).toBeVisible();

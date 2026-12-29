@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatUnits, parseEventLogs, type Hex } from "viem";
 import { useConnection, usePublicClient, useReadContract, useWriteContract } from "wagmi";
 import { ESCROW } from "@/hooks/useInvoices";
-import { refundGas } from "@/lib/escrowDecisions";
+import { withGasMargin } from "@/lib/gas";
 import { shortReason } from "@/lib/logScan";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { ccipAdapterAbi, ccipAdapterAddress, escrowAbi } from "@tpl/shared/generated";
@@ -36,7 +36,7 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
     try {
       const value = await client.readContract({ ...ADAPTER, functionName: "quoteRefund", args: quoteArgs });
       const call = { ...ESCROW, functionName: "refundCrossChain", args: [entry.id], value } as const;
-      const gas = refundGas(await client.estimateContractGas({ ...call, account: address }));
+      const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address }));
       const hash = await writeContract.mutateAsync({ ...call, gas });
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("The refund failed on-chain: nothing was sent. The fee may have moved; try again.");

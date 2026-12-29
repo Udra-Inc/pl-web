@@ -5,7 +5,7 @@ import { foundry, sepolia, type AppKitNetwork } from "@reown/appkit/networks";
 import { isAddress, type Address } from "viem";
 import { ANVIL_RPC_URL, HUB_CHAIN } from "@tpl/shared/contracts";
 
-// Hub chain only for now (Sepolia, D2), or a local Anvil (W4). Base Sepolia joins with the cross-chain increment (C71).
+// Hub chain only (Sepolia, D2), or a local Anvil (W4). Base Sepolia is only read, through `spokeClient.ts` (W11c).
 // Wallet connection = Reown AppKit on wagmi 3 (D65): browser wallets + WalletConnect (how custodians connect).
 // Both NEXT_PUBLIC_ values are built into the browser bundle. The Reown project ID is public by design; the
 // allowed-domains list in the Reown dashboard is what protects it. Reads use NEXT_PUBLIC_SEPOLIA_RPC_URL (else the

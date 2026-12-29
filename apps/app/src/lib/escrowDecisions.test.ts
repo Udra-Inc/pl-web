@@ -14,7 +14,6 @@ import {
   parseDecisionPackage,
   reasonCode,
   refundableToSpoke,
-  refundGas,
   settleableIds,
   signedByChecker,
   type MakerContext,
@@ -174,9 +173,5 @@ describe("summaries and settling", () => {
     expect(refundableToSpoke(entry({ state: 4, sourceChain: BASE, frozen: true }))).toBe(false);
     expect(refundableToSpoke(entry({ state: 4, sourceChain: BASE, payer: zeroAddress }))).toBe(false);
     for (const state of [1, 2, 3, 5, 6, 7]) expect(refundableToSpoke(entry({ state, sourceChain: BASE }))).toBe(false);
-  });
-
-  it("gives the refund half as much gas again as estimated", () => {
-    expect(refundGas(1_000_000n)).toBe(1_500_000n);
   });
 });

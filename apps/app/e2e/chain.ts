@@ -23,6 +23,10 @@ export const APPROVER_2: Address = "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955";
 export const PAYEE: Address = "0xBcd4042DE499D14e55001CcbB24a551F3b954096";
 export const CUSTOMER: Address = "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a";
 export const AMOUNT = parseUnits("20", 6); // USDC
+const DEPLOYER: Address = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+const GUARDIAN: Address = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65";
+/** A listed payee on Base: Anvil account 11. */
+export const BASE_PAYEE: Address = "0x71bE63f3384f5fb98995898A86B02Fb2426c5788";
 const SEPOLIA_SELECTOR = 16015286601757825753n; // the hub's CCIP selector, also on the local deploy
 const BASE_SELECTOR = 10344971235874465080n;
 const ONE_DAY = 86_400n;
@@ -136,6 +140,61 @@ export async function deliverAgain(messageId: Hex): Promise<void> {
       args: [messageId, 0n],
     }),
   });
+}
+
+// ---------- payouts to Base (W11c) ----------
+
+/**
+ * Runs `send` while the gateway on Base can't take messages, so what it sends stays on its way. The app also reads the
+ * gateway before sending, so only `ccipReceive` fails: this code reverts on it and passes every other call to a copy.
+ */
+export async function whileBaseIsStuck(send: () => Promise<void>): Promise<void> {
+  const CCIP_RECEIVE = "85572ffb"; // selector
+  const COPY = "00000000000000000000000000000000000c0b1e";
+  const code = await chain.getCode({ address: SPOKE.address });
+  await testClient.setCode({ address: `0x${COPY}`, bytecode: code! });
+  await testClient.setCode({
+    address: SPOKE.address,
+    bytecode: `0x5f3560e01c63${CCIP_RECEIVE}14603b57365f5f375f5f365f73${COPY}5af43d5f5f3e6037573d5ffd5b3d5ff35b5f5ffd`,
+  });
+  try {
+    await send();
+  } finally {
+    await testClient.setCode({ address: SPOKE.address, bytecode: code! });
+  }
+}
+
+/** The message id of the newest payout the adapter sent. */
+export async function newestPayout(): Promise<Hex> {
+  const logs = await chain.getContractEvents({ address: ccipAdapterAddress[foundry.id], abi: ccipAdapterAbi, eventName: "PayoutSent", fromBlock: 0n, strict: true });
+  return logs.at(-1)!.args.messageId;
+}
+
+/** Enough blocks for everything so far to be final (Anvil calls blocks 64 deep final). */
+export const finalize = () => testClient.mine({ blocks: 70 });
+
+/** The guardian stops what arrives on Base from being paid out; the deployer (the gateway's owner) opens it again. */
+export async function pauseBase(paused: boolean): Promise<void> {
+  const hash = await wallet(paused ? GUARDIAN : DEPLOYER).writeContract({ ...SPOKE, functionName: paused ? "pauseLane" : "unpauseLane", args: [SEPOLIA_SELECTOR] });
+  await chain.waitForTransactionReceipt({ hash });
+}
+
+/** Anyone may release what the gateway holds, once the reason is gone. */
+export async function releaseNewestHeld(): Promise<void> {
+  const heldId = await chain.readContract({ ...SPOKE, functionName: "heldDeliveryCount" });
+  await chain.waitForTransactionReceipt({ hash: await wallet(OPERATOR).writeContract({ ...SPOKE, functionName: "retryDelivery", args: [heldId] }) });
+}
+
+/** What the local CCIP router charges per message; 0.001 ETH after the deploy. */
+export async function setCcipFee(fee: bigint): Promise<void> {
+  const router = await chain.readContract({ address: ccipAdapterAddress[foundry.id], abi: ccipAdapterAbi, functionName: "getRouter" });
+  const hash = await wallet(OPERATOR).writeContract({
+    address: router,
+    abi: [{ type: "function", name: "setFee", stateMutability: "nonpayable", inputs: [{ name: "newFee", type: "uint256" }], outputs: [] }],
+    functionName: "setFee",
+    args: [fee],
+  });
+  await chain.waitForTransactionReceipt({ hash });
 }
 
 export const newestEntry = () => chain.readContract({ address: ESCROW, abi: escrowAbi, functionName: "entryCount" });

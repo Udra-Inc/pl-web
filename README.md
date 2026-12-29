@@ -53,6 +53,14 @@ move money (the contracts check every signature again) and the app treats it as 
 checked exactly like a pasted one. Without `NEXT_PUBLIC_API_URL`, or when the service is down, packages move by copy
 and paste.
 
+**Payments to Base** (`/payments`, W11c): choosing a payee on Base Sepolia sends USDC or CCIP-BnM there through the
+`CcipAdapter`. The proposal then holds two linked calls (approve exactly the amount, then `sendPayout`), shown and
+checked as one payment; an approve on its own, or one that doesn't match its payout, is refused. The Safe pays the CCIP
+fee in ETH: the proposal allows twice the fee quoted when it was made, and the unused part returns to the Safe. Executing is
+off while the lane is paused, the fee is above that maximum, the Safe lacks the ETH, or either chain can't be read.
+**Payments to Base Sepolia** follows each payout for a day from both chains' events, by CCIP message id: Sent → In
+transit (its Sepolia block is final) → Delivered, or Held on Base with the reason.
+
 **Invoices** (`/invoices`, W7): an OPERATOR bills a payer (amount, token, due date, optional PDF/PNG/JPEG). Only the
 document's keccak256 goes on-chain; the file goes to the API (B2), which keeps it only if it matches that hash. The
 form then shows the **pay link** to send: `https://<pay app>/invoice/<id>#doc=<secret>`. The secret sits after `#`,
@@ -102,7 +110,8 @@ chain (the pay app on its own port, a separate origin), then runs: the payment f
 → the payee is paid; a tampered approval and a second execute stopped, W3a); invoices (paid → CLEARED, wrong payer →
 FLAGGED, cancel, W7); and the pay page (link with a document → verified → approve + pay → CLEARED; another wallet
 refused; a swapped or made-up document link never offered, W8); and payments from Base (fee, pay, CLEARED; a stuck message
-never paid twice; a rejected payment sent back, W11b).
+never paid twice; a rejected payment sent back, W11b); and payouts to Base (proposed, approved, delivered; stuck, held and
+too expensive ones, W11c).
 
 ```bash
 npx playwright install chromium         # once
@@ -141,7 +150,7 @@ Hosting settings (environment variables, all public by design, built into the br
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | the Reown project ID; add the demo domain to its allowed domains |
 | `NEXT_PUBLIC_SEPOLIA_RPC_URL` | optional: a Sepolia RPC URL with a browser key restricted to the demo domain |
 | `NEXT_PUBLIC_API_URL` | the signature service: `https://pl-backend-828618143163.asia-southeast1.run.app` (its `CORS_ORIGINS` lists the demo URL) |
-| `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL` | pay app only, recommended: a Base Sepolia RPC URL with the same browser-key restriction (W11b) |
+| `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL` | both apps, recommended: a Base Sepolia RPC URL with the same browser-key restriction (W11b, W11c) |
 | `NEXT_PUBLIC_PAY_URL` | internal app only: the pay app's URL, for the pay links the invoice form shows |
 
 **The pay app** is a second Vercel project from the same repository: Root Directory = `apps/pay`, the same three
