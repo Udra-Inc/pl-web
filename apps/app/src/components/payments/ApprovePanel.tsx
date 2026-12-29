@@ -6,14 +6,17 @@ import { getAddress } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
 import { Card } from "@/components/Card";
 import { CopyBox } from "@/components/payments/CopyBox";
+import { PayoutNotes } from "@/components/payments/PayoutNotes";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { VerdictLine } from "@/components/payments/VerdictLine";
-import { paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+import { ccipAdapterAddress, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
 import { useMyRoles } from "@/hooks/useMyRoles";
 import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
+import { usePayoutChecks } from "@/hooks/usePayoutChecks";
 import { useVerdict } from "@/hooks/useVerdict";
 import { api, ApiError, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
+import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { chainProblems } from "@/lib/proposalChecks";
 import {
   approvalPackage,
@@ -27,7 +30,7 @@ import {
 } from "@/lib/proposal";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
-const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID] };
+const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID], adapter: ccipAdapterAddress[HUB_CHAIN_ID] };
 
 /**
  * Step 2: an APPROVER picks a proposal from the list (or pastes its package), checks it, and signs an EIP-712
@@ -55,10 +58,14 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
       parseError = e instanceof Error ? e.message : String(e);
     }
   }
-  const problems = pkg ? checkProposalPackage(pkg, TRUSTED) : [];
+  const payouts = payoutsIn(pkg?.calls);
+  const problems = pkg ? [...checkProposalPackage(pkg, TRUSTED), ...payouts.flatMap((payout) => routeProblem(payout) ?? [])] : [];
 
   const stored = useStoredProposal(pkg?.proposalId);
   const verdict = useVerdict(pkg?.calls, pkg?.proposal.role ?? `0x${"0".repeat(64)}`, pkg?.proposal.proposer);
+
+  // Only shown: a paused lane or a high fee stops the execution, not the approval, and may be over by then
+  const checks = usePayoutChecks(problems.length === 0 ? payouts : []);
 
   const onChain = pkg && stored.data ? chainProblems(stored.data, pkg, nowSeconds()) : [];
   const whoProblems: string[] = [];
@@ -116,6 +123,7 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
           <>
             <PaymentSummary calls={pkg.calls} />
             {verdict.data && <VerdictLine verdict={verdict.data} />}
+            <PayoutNotes warnings={[...(checks.data?.problems ?? []), ...(checks.data?.warnings ?? [])]} />
             {stored.error && <p className="text-red-600">Could not read the proposal: {stored.error.message}</p>}
             {allProblems.length > 0 && (
               <ul className="list-disc pl-5 text-red-600">

@@ -12,13 +12,6 @@ import { assignDetail, DECISION_ACTIONS, decisionTypedData, type Decision, type 
 
 type EntryState = (typeof ENTRY_STATES)[number];
 
-/** Gas for `refundCrossChain`: the estimate plus half. Sepolia charges temporary storage first and credits it later. */
-const REFUND_GAS_PERCENT = 150n;
-
-export function refundGas(estimate: bigint): bigint {
-  return (estimate * REFUND_GAS_PERCENT) / 100n;
-}
-
 /** How long a signed decision stays valid. A day: long enough for the second approver, short enough to go stale. */
 export const DECISION_LIFETIME_SECONDS = 24n * 60n * 60n;
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ApprovePanel } from "@/components/payments/ApprovePanel";
 import { ExecutePanel } from "@/components/payments/ExecutePanel";
 import { OpenProposals } from "@/components/payments/OpenProposals";
+import { PayoutsCard } from "@/components/payments/PayoutsCard";
 import { ProposeForm } from "@/components/payments/ProposeForm";
 import { approvalsText, type StoredProposal } from "@/lib/api";
 import { toJson } from "@/lib/proposal";
@@ -38,6 +39,7 @@ export function PaymentsWorkspace() {
         initialProposal={selection?.proposal}
         initialApprovals={selection?.approvals}
       />
+      <PayoutsCard />
     </>
   );
 }

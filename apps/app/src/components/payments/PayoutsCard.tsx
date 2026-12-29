@@ -1,0 +1,70 @@
+"use client";
+
+import { formatUnits } from "viem";
+import { Card } from "@/components/Card";
+import { usePayouts, type SentPayout } from "@/hooks/usePayouts";
+import { shortReason } from "@/lib/logScan";
+import type { PayoutStage } from "@/lib/payouts";
+import { ccipMessage, explorerTx, spokeExplorerTx } from "@tpl/shared/contracts";
+import { shortAddress } from "@tpl/shared/format";
+import { reasonLabel } from "@tpl/shared/policy";
+import { tokenByAddress } from "@tpl/shared/tokens";
+
+const STAGE_LABEL: Record<PayoutStage, string> = { SENT: "Sent", IN_TRANSIT: "In transit", HELD: "Held on Base", DELIVERED: "Delivered" };
+const STAGE_STYLE: Record<PayoutStage, string> = { SENT: "", IN_TRANSIT: "", HELD: "text-amber-700 dark:text-amber-400", DELIVERED: "text-green-700 dark:text-green-400" };
+
+/** Where each payout to Base is (W11c), read from both chains: any browser shows the same, whoever executed it. */
+export function PayoutsCard() {
+  const payouts = usePayouts();
+  return (
+    <Card title="Payments to Base Sepolia" note="last 24 hours">
+      {payouts.isPending && <p className="text-sm opacity-70">Reading Sepolia and Base Sepolia…</p>}
+      {payouts.error && <p className="text-sm text-red-600">Could not follow the payments: {shortReason(payouts.error)}</p>}
+      {payouts.data?.length === 0 && <p className="text-sm opacity-80">None sent.</p>}
+      {payouts.data && payouts.data.length > 0 && (
+        <ul className="grid gap-3 text-sm">
+          {payouts.data.map((payout) => (
+            <PayoutRow key={payout.messageId} payout={payout} />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function PayoutRow({ payout }: { payout: SentPayout }) {
+  const { messageId, payee, token: address, amount, tx, sentAt, stage, landing } = payout;
+  const token = tokenByAddress(address);
+  const links = [
+    { label: "Sent on Sepolia", href: explorerTx(tx) },
+    { label: "Follow on CCIP", href: ccipMessage(messageId) },
+    { label: "Arrived on Base", href: landing && spokeExplorerTx(landing.tx) },
+  ];
+  return (
+    <li data-testid={`payout-${messageId}`} className="grid gap-1 rounded-md border border-black/10 p-3 dark:border-white/15">
+      <p>
+        {token ? `${formatUnits(amount, token.decimals)} ${token.symbol}` : address} to <span className="font-mono">{shortAddress(payee)}</span> ·{" "}
+        <strong className={STAGE_STYLE[stage]}>{STAGE_LABEL[stage]}</strong>
+      </p>
+      <p className="text-xs opacity-70">
+        {new Date(Number(sentAt) * 1000).toLocaleString()} · {explain(payout)}
+      </p>
+      <p className="flex flex-wrap gap-3 text-xs">
+        {links.map(({ label, href }) => href && (
+          <a key={label} className="underline" href={href}>
+            {label}
+          </a>
+        ))}
+      </p>
+    </li>
+  );
+}
+
+function explain({ stage, landing }: SentPayout): string {
+  if (stage === "SENT") return "It has left the Safe. CCIP picks it up once its Sepolia block is final, about 15 minutes.";
+  if (stage === "IN_TRANSIT") return "Final on Sepolia; CCIP is delivering it to Base.";
+  if (stage === "HELD" && landing?.kind === "held") {
+    return `The gateway on Base keeps it for now (${reasonLabel(landing.reason)}, held delivery #${landing.heldId}). Anyone can release it there once the reason is gone.`;
+  }
+  return "The payee has the money.";
+}
