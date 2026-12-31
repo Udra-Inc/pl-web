@@ -1,26 +1,26 @@
 "use client";
 
 import { formatUnits } from "viem";
-import { Card } from "@/components/Card";
+import { AddressLink } from "@/components/AddressLink";
+import { Loading, Quiet } from "@/components/Card";
 import { usePayouts, type SentPayout } from "@/hooks/usePayouts";
 import { shortReason } from "@/lib/logScan";
 import type { PayoutStage } from "@/lib/payouts";
 import { ccipMessage, explorerTx, spokeExplorerTx } from "@tpl/shared/contracts";
-import { shortAddress } from "@tpl/shared/format";
-import { reasonLabel } from "@tpl/shared/policy";
+import { reasonLabel, SPOKE_SELECTOR } from "@tpl/shared/policy";
 import { tokenByAddress } from "@tpl/shared/tokens";
 
 const STAGE_LABEL: Record<PayoutStage, string> = { SENT: "Sent", IN_TRANSIT: "In transit", HELD: "Held on Base", DELIVERED: "Delivered" };
-const STAGE_STYLE: Record<PayoutStage, string> = { SENT: "", IN_TRANSIT: "", HELD: "text-amber-700 dark:text-amber-400", DELIVERED: "text-green-700 dark:text-green-400" };
+const STAGE_STYLE: Record<PayoutStage, string> = { SENT: "", IN_TRANSIT: "", HELD: "text-warning", DELIVERED: "text-success" };
 
 /** Where each payout to Base is (W11c), read from both chains: any browser shows the same, whoever executed it. */
 export function PayoutsCard() {
   const payouts = usePayouts();
   return (
-    <Card title="Payments to Base Sepolia" note="last 24 hours">
-      {payouts.isPending && <p className="text-sm opacity-70">Reading Sepolia and Base Sepolia…</p>}
-      {payouts.error && <p className="text-sm text-red-600">Could not follow the payments: {shortReason(payouts.error)}</p>}
-      {payouts.data?.length === 0 && <p className="text-sm opacity-80">None sent.</p>}
+    <Quiet title="Payments to Base Sepolia" note="last 24 hours">
+      {payouts.isPending && <Loading label="Reading Sepolia and Base Sepolia…" />}
+      {payouts.error && <p className="text-sm text-destructive">Could not follow the payments: {shortReason(payouts.error)}</p>}
+      {payouts.data?.length === 0 && <p className="text-sm text-muted-foreground">None sent.</p>}
       {payouts.data && payouts.data.length > 0 && (
         <ul className="grid gap-3 text-sm">
           {payouts.data.map((payout) => (
@@ -28,7 +28,7 @@ export function PayoutsCard() {
           ))}
         </ul>
       )}
-    </Card>
+    </Quiet>
   );
 }
 
@@ -41,20 +41,25 @@ function PayoutRow({ payout }: { payout: SentPayout }) {
     { label: "Arrived on Base", href: landing && spokeExplorerTx(landing.tx) },
   ];
   return (
-    <li data-testid={`payout-${messageId}`} className="grid gap-1 rounded-md border border-black/10 p-3 dark:border-white/15">
+    <li data-testid={`payout-${messageId}`} className="row-item grid gap-1">
       <p>
-        {token ? `${formatUnits(amount, token.decimals)} ${token.symbol}` : address} to <span className="font-mono">{shortAddress(payee)}</span> ·{" "}
+        {token ? `${formatUnits(amount, token.decimals)} ${token.symbol}` : address} to <span className="font-mono">
+          <AddressLink address={payee} chain={SPOKE_SELECTOR} />
+        </span> ·{" "}
         <strong className={STAGE_STYLE[stage]}>{STAGE_LABEL[stage]}</strong>
       </p>
-      <p className="text-xs opacity-70">
+      <p className="text-xs text-muted-foreground">
         {new Date(Number(sentAt) * 1000).toLocaleString()} · {explain(payout)}
       </p>
       <p className="flex flex-wrap gap-3 text-xs">
-        {links.map(({ label, href }) => href && (
-          <a key={label} className="underline" href={href}>
-            {label}
-          </a>
-        ))}
+        {links.map(
+          ({ label, href }) =>
+            href && (
+              <a key={label} className="link" href={href} target="_blank" rel="noreferrer">
+                {label}
+              </a>
+            ),
+        )}
       </p>
     </li>
   );

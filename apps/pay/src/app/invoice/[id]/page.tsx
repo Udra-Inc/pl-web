@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Pay an invoice" };
 export default async function InvoicePage({ params }: PageProps<"/invoice/[id]">) {
   const { id } = await params;
   return (
-    <main className="mx-auto grid w-full max-w-2xl gap-4 p-6">
+    <main className="mx-auto grid w-full max-w-4xl content-start gap-6 px-5 pt-8 pb-16">
       <InvoicePay idText={id} />
     </main>
   );

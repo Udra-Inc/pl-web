@@ -32,8 +32,8 @@ async function openAs(browser: Browser, account: Address): Promise<Page> {
 const section = (page: Page, title: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: title }) });
 
 async function fill(page: Page, amount: string) {
-  const propose = section(page, "1 · Propose a payment");
-  await propose.getByLabel("Payee (active)").selectOption(`${SPOKE_SELECTOR}:${BASE_PAYEE}`);
+  const propose = section(page, "New payment");
+  await propose.getByLabel("Pay to").selectOption(`${SPOKE_SELECTOR}:${BASE_PAYEE}`);
   await propose.getByLabel("Token").selectOption({ label: "USDC" });
   await propose.getByLabel("Amount").fill(amount);
   return propose;
@@ -43,17 +43,17 @@ async function fill(page: Page, amount: string) {
 async function proposeAndReview(browser: Browser, amount: string) {
   const page = await openAs(browser, OPERATOR);
   const propose = await fill(page, amount);
-  await expect(propose.getByText("ALLOW", { exact: true })).toBeVisible();
+  await expect(propose.getByText("Allowed, no approval needed")).toBeVisible();
   await propose.getByRole("button", { name: "Sign and submit proposal" }).click();
   await expect(propose.getByText("Proposed and shared: approvers see it under Open proposals.")).toBeVisible({ timeout: 60_000 });
   const item = section(page, "Open proposals").getByRole("listitem").filter({ hasText: `Pay ${amount} USDC` });
   await item.getByRole("button", { name: "Review" }).click();
-  return { page, execute: section(page, "3 · Execute") };
+  return { page, execute: section(page, "Execute") };
 }
 
 async function executeNow(execute: ReturnType<typeof section>) {
   await execute.getByRole("button", { name: "Execute payment" }).click();
-  await expect(execute.getByText("The proposal was already executed: nothing to do")).toBeVisible({ timeout: 60_000 });
+  await expect(execute.getByTestId("executed")).toBeVisible({ timeout: 60_000 });
 }
 
 test.describe.serial("payouts to Base (W11c)", () => {
@@ -67,25 +67,25 @@ test.describe.serial("payouts to Base (W11c)", () => {
     await expect(propose.getByLabel("Token").getByRole("option")).toHaveText(["USDC", "CCIP-BnM"]); // what the lane carries
     await expect(propose.getByTestId("payout-fee")).toContainText("The fee is 0.001 ETH now");
     await expect(propose.getByTestId("payout-fee")).toContainText("up to 0.002 ETH");
-    await expect(propose.getByText("needs 2 approvals")).toBeVisible();
+    await expect(propose.getByText("Two approvers must sign")).toBeVisible();
     await propose.getByRole("button", { name: "Sign and submit proposal" }).click();
     await expect(propose.getByText("Proposed and shared: approvers see it under Open proposals.")).toBeVisible({ timeout: 60_000 });
 
     for (const approver of [APPROVER_1, APPROVER_2]) {
       const page = await openAs(browser, approver);
       await section(page, "Open proposals").getByRole("button", { name: "Review" }).click();
-      const approve = section(page, "2 · Approve");
+      const approve = section(page, "Review payment");
       const summary = approve.getByRole("listitem");
       await expect(summary).toHaveCount(1); // two calls, one payment
       await expect(summary).toContainText("Pay 150.5 USDC to 0x71bE…5788 on Base Sepolia");
       await expect(summary).toContainText("with up to 0.002 ETH for the cross-chain fee");
-      await approve.getByRole("button", { name: "I checked the payment: sign approval" }).click();
+      await approve.getByRole("button", { name: "I checked it: sign" }).click();
       await expect(approve.getByText("Approval saved: whoever executes sees it with the proposal.")).toBeVisible();
     }
 
     const page = await openAs(browser, APPROVER_1);
     await section(page, "Open proposals").getByRole("button", { name: "Review" }).click();
-    await executeNow(section(page, "3 · Execute"));
+    await executeNow(section(page, "Execute"));
     await expect(page.getByTestId(`payout-${await newestPayout()}`)).toContainText("150.5 USDC to 0x71bE…5788 · Delivered", { timeout: 40_000 });
     expect((await usdcBalance(BASE_PAYEE)) - payeeBefore).toBe(150_500_000n);
     expect(safeBefore - (await usdcBalance(SAFE))).toBe(150_500_000n);

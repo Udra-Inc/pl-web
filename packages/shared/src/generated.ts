@@ -4701,7 +4701,7 @@ export const wethConfig = { address: wethAddress, abi: wethAbi } as const
 
 export const treasurySafeAddress = {
   11155111: '0xA8d23b1029D1a6d6780eF0A96C017C0617C0a3fF',
-  31337: '0x2fF182FB05b07a779665712Cec6AD55c073B47B9',
+  31337: '0x2dFF6a608030d8C09e6F912e48B2dBCb844f4e34',
 } as const
 
 export const deployBlock = { 11155111: 12288390n, 31337: 0n } as const

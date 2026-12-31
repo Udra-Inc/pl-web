@@ -40,9 +40,9 @@ test.describe.serial("pay from Base, refund to Base (W11b)", () => {
   test("the operator bills a payer on Base; the payer sees the fee, pays, and it clears", async ({ browser }) => {
     const operator = await open(browser, `${APP}/invoices`, OPERATOR);
     const form = operator.locator("section").filter({ has: operator.getByRole("heading", { name: "Create an invoice", exact: true }) });
-    await form.getByLabel("Payer address").fill(CUSTOMER);
+    await form.getByLabel("Bill to").fill(CUSTOMER);
     await form.getByLabel("Amount").fill("15");
-    await form.getByLabel("Payer pays from").selectOption({ label: "Base Sepolia" });
+    await form.getByLabel("They pay from").selectOption({ label: "Base Sepolia" });
     await form.getByRole("button", { name: "Create invoice" }).click();
     await expect(form.getByText(/^Invoice #\d+ created\.$/)).toBeVisible({ timeout: 60_000 });
 
@@ -103,7 +103,11 @@ test.describe.serial("pay from Base, refund to Base (W11b)", () => {
     await rejectEntry(entryId, "WRONG_PAYER");
 
     const internal = await open(browser, `${APP}/escrow`, APPROVER_1);
-    await expect(internal.getByTestId(`payment-${unknown}`)).toContainText("on Base Sepolia for invoice #999999 (unknown invoice: there is no such number)");
+    await internal.getByTestId(`held-${unknown}`).click();
+    const strange = internal.getByTestId(`payment-${unknown}`);
+    await expect(strange).toContainText("for invoice #999999");
+    await expect(strange).toContainText("From, on Base Sepolia");
+    await expect(strange).toContainText("Unknown invoice: there is no such number.");
     const rejected = internal.getByTestId(`rejected-${entryId}`);
     await expect(rejected).toContainText("You pay the cross-chain fee: 0.001 ETH.");
     const before = await usdcBalance(CUSTOMER);

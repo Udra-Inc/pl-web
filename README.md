@@ -1,6 +1,6 @@
-# TPL Web: Treasury Policy Layer DApp
+# Udra Treasury Layer: web app
 
-Browser app for the Treasury Policy Layer (`tpl-contracts`): on-chain spending rules for a Safe treasury.
+Browser app for the Udra Treasury Layer (`tpl-contracts`): on-chain spending rules for a Safe treasury.
 Hub chain: Ethereum Sepolia.
 
 ## Layout (W6, D66)
@@ -91,6 +91,31 @@ or CCIP-BnM. The page shows the CCIP fee first (paid in ETH on Base). The paymen
 arrives, so the page reads both chains' events (`InvoicePaymentSent` minus `PaymentReceived`, by message id) and counts
 what is still travelling as paid: from any browser, and once more just before sending, it refuses to pay twice. It looks
 back about 5 hours; a message stuck for longer needs CCIP's manual execution. If the check can't be made, paying is off.
+
+## Look and roles (W12, D89)
+
+The product name is **Udra Treasury Layer**. Both apps share `packages/shared/src/theme.css`: one dark look, with colour
+names that match shadcn/ui's, so one of its components can be copied in later. No UI package is installed. The font (Sora,
+SIL Open Font License) is served by each app from `public/fonts`.
+
+- The calico means something: a paw is one approver's signature, and the cat opens its eyes when a person is needed.
+- "Rules checked" explains the engine's answer from reads the app makes anyway (`apps/app/src/lib/rules.ts`). The engine's
+  own decision always wins.
+- While a request runs, its form is locked, its button shows a spinner, and one message follows it from the wallet to the
+  chain. Forms empty themselves after success.
+- The name inside wallet signatures stays `TreasuryPolicy` (EIP-712): the deployed contracts check it.
+
+What a wallet sees in the internal app depends on its roles in the engine (`apps/app/src/lib/access.ts`):
+
+| Role | Pages | Actions offered |
+|---|---|---|
+| Operator | all | propose payments, create invoices, cancel their own invoices, execute |
+| Approver | all | approve payments, sign or submit escrow decisions, execute |
+| Clearer, Agent | all | execute (an agent that is also an approver still can't approve, C36) |
+| No role, or not connected | Dashboard | none |
+
+"Execute" includes moving cleared money to the Safe and sending refunds to Base. **This is convenience, not security:**
+chain data is public, and the contracts check every role and signature again on every call.
 
 ## Local chain and end-to-end test (W4)
 

@@ -1,5 +1,7 @@
+import { zeroAddress } from "viem";
 import { baseSepolia, foundry, sepolia } from "viem/chains";
 import { policyEngineAbi, policyEngineAddress } from "./generated";
+import { HUB_SELECTOR, SPOKE_SELECTOR } from "./policy";
 
 /**
  * The hub chain the app reads: Sepolia (D2), or a local Anvil running the same deploy script (W4: local spin-up and the
@@ -27,6 +29,14 @@ export function spokeExplorerTx(hash: string): string | undefined {
 /** Where to follow a CCIP message between the chains; none for a local chain. */
 export function ccipMessage(messageId: string): string | undefined {
   return HUB_CHAIN === "sepolia" ? `https://ccip.chain.link/msg/${messageId}` : undefined;
+}
+
+/** Explorer page of an address on the chain with this CCIP selector; none for a local chain, another chain or the zero address. */
+export function explorerAddress(address: string, chainSelector: bigint): string | undefined {
+  if (HUB_CHAIN !== "sepolia" || address.toLowerCase() === zeroAddress) return undefined;
+  if (chainSelector === HUB_SELECTOR) return `https://sepolia.etherscan.io/address/${address}`;
+  if (chainSelector === SPOKE_SELECTOR) return `https://sepolia.basescan.org/address/${address}`;
+  return undefined;
 }
 
 /** Spread into a read: `{ ...ENGINE, functionName: "hardCapUsd" }`. The engine proxy at the engine's ABI. */

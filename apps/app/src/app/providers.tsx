@@ -16,10 +16,10 @@ if (typeof window !== "undefined" && reownProjectId) {
     networks,
     defaultNetwork: networks[0],
     metadata: {
-      name: "Treasury Policy Layer",
+      name: "Udra Treasury Layer",
       description: "On-chain spending rules for a Safe treasury",
       url: window.location.origin, // must be an allowed domain in the Reown dashboard
-      icons: [],
+      icons: [`${window.location.origin}/apple-icon.png`],
     },
     // Browser wallets arrive through EIP-6963 (Coinbase Wallet's extension included); the separate Coinbase / Base
     // Account SDK connectors are off because they send telemetry to Coinbase on page load.
@@ -27,6 +27,8 @@ if (typeof window !== "undefined" && reownProjectId) {
     enableBaseAccount: false,
     // Users bring their own wallets (custodian or browser). Nothing that moves the user's own funds from inside
     // the modal (swap, on-ramp, send, pay), no embedded email/social wallets, no analytics.
+    themeMode: "dark",
+    themeVariables: { "--w3m-accent": "#ffa552" },
     features: {
       analytics: false,
       email: false,

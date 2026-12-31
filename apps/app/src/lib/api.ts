@@ -92,6 +92,18 @@ export type StoredDocument = { invoiceId: bigint; docHash: Hex; token: string };
 /** The API's own document types (B2): it checks the bytes too, so this is only an early, friendlier refusal. */
 export const DOCUMENT_TYPES = ["application/pdf", "image/png", "image/jpeg"] as const;
 
+/** How each type's files start: the API's list (`file-types.ts` in pl-backend). Keep the two the same. */
+const FIRST_BYTES: Record<(typeof DOCUMENT_TYPES)[number], readonly number[]> = {
+  "application/pdf": [0x25, 0x50, 0x44, 0x46, 0x2d], // "%PDF-"
+  "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  "image/jpeg": [0xff, 0xd8, 0xff],
+};
+
+/** The document type the bytes really are; undefined for anything else, whatever the file is called. */
+export function documentType(bytes: Uint8Array): (typeof DOCUMENT_TYPES)[number] | undefined {
+  return DOCUMENT_TYPES.find((type) => FIRST_BYTES[type].every((byte, i) => bytes[i] === byte));
+}
+
 const DOCUMENT_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** Like proposals: right after `createInvoice` the API's RPC can be a block behind and not see the invoice yet. */
 const NOT_CREATED_YET = /does not exist/;
