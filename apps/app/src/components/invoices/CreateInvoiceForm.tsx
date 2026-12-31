@@ -204,7 +204,13 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2">
               <span className="text-muted-foreground">Due, end of day UTC</span>
-              <input className={input} type="date" value={dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+              <input
+                className={input}
+                type="date"
+                min={now === undefined ? undefined : dateInputValue(now, 0)} // today in UTC by the chain's clock: earlier days can't be picked
+                value={dueDate}
+                onChange={(e) => set({ dueDate: e.target.value })}
+              />
             </label>
             <label className="grid gap-2">
               <span className="text-muted-foreground">They pay from</span>

@@ -128,6 +128,13 @@ describe("buildInvoiceInit", () => {
     expect(buildInvoiceInit(form(), due)).toEqual({ ok: false, error: "The due date must be in the future." });
     expect(buildInvoiceInit(form(), due + 1n).ok).toBe(false);
   });
+
+  it("the date picker's minimum is today in UTC: accepted, and the day before refused", () => {
+    const today = dateInputValue(NOW, 0);
+    expect(today).toBe("2027-01-15");
+    expect(buildInvoiceInit(form({ dueDate: today }), NOW).ok).toBe(true);
+    expect(buildInvoiceInit(form({ dueDate: "2027-01-14" }), NOW)).toEqual({ ok: false, error: "The due date must be in the future." });
+  });
 });
 
 describe("tokens and documents", () => {
