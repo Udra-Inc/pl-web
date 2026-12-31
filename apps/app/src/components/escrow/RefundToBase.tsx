@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatUnits, parseEventLogs, type Hex } from "viem";
 import { useConnection, usePublicClient, useReadContract, useWriteContract } from "wagmi";
 import { ESCROW } from "@/hooks/useInvoices";
+import { SENT, useToast } from "@/components/Toasts";
 import { withGasMargin } from "@/lib/gas";
 import { shortReason } from "@/lib/logScan";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
@@ -22,6 +23,7 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
   const { address, chainId } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
+  const startToast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const quoteArgs = [entry.sourceChain, entry.payer, entry.id, entry.token, entry.amount] as const;
@@ -33,17 +35,21 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
     if (!client || !address) return;
     setBusy(true);
     setError(null);
+    const progress = startToast();
     try {
       const value = await client.readContract({ ...ADAPTER, functionName: "quoteRefund", args: quoteArgs });
       const call = { ...ESCROW, functionName: "refundCrossChain", args: [entry.id], value } as const;
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address }));
       const hash = await writeContract.mutateAsync({ ...call, gas });
+      progress.update(SENT);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("The refund failed on-chain: nothing was sent. The fee may have moved; try again.");
       const [sent] = parseEventLogs({ abi: escrowAbi, eventName: "CrossChainRefundSent", logs: receipt.logs });
+      progress.done("The refund left Sepolia.");
       onSent(sent?.args.messageId);
     } catch (e) {
       setError(shortReason(e));
+      progress.fail("The refund was not sent.");
     } finally {
       setBusy(false);
     }
@@ -52,18 +58,21 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
   return (
     <span className="mt-1 grid gap-1">
       <button
-        className="w-fit rounded-md border border-black/15 px-3 py-1 disabled:opacity-50 dark:border-white/20"
+        className="btn-quiet"
+        aria-busy={busy}
         disabled={!address || chainId !== HUB_CHAIN_ID || busy || quote.data === undefined || paused.data !== false}
         onClick={refund}
       >
         {busy ? "Waiting for your wallet…" : `Send back to ${destination}`}
       </button>
       {paused.data === true ? (
-        <span className="text-xs text-amber-700 dark:text-amber-400">Sending to {destination} is paused: the refund waits until it reopens.</span>
+        <span className="text-xs text-warning">Sending to {destination} is paused: the refund waits until it reopens.</span>
       ) : (
-        quote.data !== undefined && <span className="text-xs opacity-70">You pay the cross-chain fee: {formatUnits(quote.data, 18)} ETH.</span>
+        quote.data !== undefined && (
+          <span className="text-xs text-muted-foreground">You pay the cross-chain fee: {formatUnits(quote.data, 18)} ETH.</span>
+        )
       )}
-      {error && <span className="text-xs text-red-600">{error}</span>}
+      {error && <span className="text-xs text-destructive">{error}</span>}
     </span>
   );
 }

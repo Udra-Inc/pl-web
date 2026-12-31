@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { zeroAddress, zeroHash, type Address } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { Card } from "@/components/Card";
+import { Quiet } from "@/components/Card";
+import { AddressLink } from "@/components/AddressLink";
+import { etherscanLink, SENT, useToast } from "@/components/Toasts";
 import { REGISTRY } from "@/hooks/useInvoices";
 import { canCancel, entriesByInvoice, entryStateName, INVOICE_LIMIT, invoiceLabel, reasonText, type Entry, type Invoice } from "@/lib/invoices";
 import { shortReason } from "@/lib/logScan";
@@ -16,6 +18,9 @@ function money(amount: bigint, token: Address): string {
   const t = tokenByAddress(token);
   return t ? `${formatToken(amount, t.decimals)} ${t.symbol}` : `${amount} units of ${shortAddress(token)}`;
 }
+
+/** Colour for the labels that need one; the rest stay grey. */
+const LABEL_TAG: Record<string, string> = { Paid: "tag-ok", Overdue: "tag-warn" };
 
 function day(seconds: bigint): string {
   return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
@@ -46,9 +51,9 @@ export function InvoiceList({
   const note = count !== undefined && count > BigInt(INVOICE_LIMIT) ? `newest ${INVOICE_LIMIT} of ${count}` : undefined;
 
   return (
-    <Card title="Invoices" note={note} isPending={!error && (invoices === undefined || now === undefined)} error={error}>
-      {invoices?.length === 0 && <p className="text-sm opacity-70">No invoices yet.</p>}
-      <ul className="grid gap-4">
+    <Quiet title="Invoices" note={note} isPending={!error && (invoices === undefined || now === undefined)} error={error}>
+      {invoices?.length === 0 && <p className="text-sm text-muted-foreground">No invoices yet.</p>}
+      <ul className="grid">
         {now !== undefined &&
           invoices?.map((invoice) => (
             <InvoiceRow
@@ -61,7 +66,7 @@ export function InvoiceList({
             />
           ))}
       </ul>
-    </Card>
+    </Quiet>
   );
 }
 
@@ -80,6 +85,7 @@ function InvoiceRow({
 }) {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
+  const startToast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,88 +93,90 @@ function InvoiceRow({
     if (!client) return;
     setBusy(true);
     setError(null);
+    const progress = startToast();
     try {
       const hash = await writeContract.mutateAsync({ ...REGISTRY, functionName: "cancelInvoice", args: [invoice.id] });
+      progress.update(SENT);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`cancelInvoice reverted (tx ${hash})`);
+      progress.done(`Invoice #${invoice.id} is cancelled.`, etherscanLink(hash));
       onChanged();
     } catch (e) {
       setError(shortReason(e));
+      progress.fail("The invoice was not cancelled.");
     } finally {
       setBusy(false);
     }
   }
 
   const payer =
-    invoice.payer === zeroAddress ? `any active payee on ${chainName(invoice.payerChain)}` : `${shortAddress(invoice.payer)} on ${chainName(invoice.payerChain)}`;
-
-  return (
-    <li className="grid gap-2 rounded-md border border-black/10 p-4 text-sm dark:border-white/15" data-testid={`invoice-${invoice.id}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-medium">
-          Invoice #{invoice.id.toString()}: {money(invoice.amount, invoice.token)}
-        </h3>
-        <span className="rounded bg-black/5 px-2 py-0.5 text-xs dark:bg-white/10">{invoiceLabel(invoice, now)}</span>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="opacity-70">Payer</dt>
-        <dd title={invoice.payer}>{payer}</dd>
-        <dt className="opacity-70">Paid</dt>
-        <dd>
-          {money(invoice.paid, invoice.token)} of {money(invoice.amount, invoice.token)}
-        </dd>
-        <dt className="opacity-70">Due</dt>
-        <dd>{day(invoice.dueDate)} (UTC)</dd>
-        <dt className="opacity-70">Issuer</dt>
-        <dd title={invoice.issuer}>{shortAddress(invoice.issuer)}</dd>
-        {invoice.needsVerdict && (
+    invoice.payer === zeroAddress
+      ? `any active payee on ${chainName(invoice.payerChain)}`
+      : (
           <>
-            <dt className="opacity-70">Verdict</dt>
-            <dd>a CLEARER checks each payment first</dd>
+            <AddressLink address={invoice.payer} chain={invoice.payerChain} /> on {chainName(invoice.payerChain)}
           </>
-        )}
-        <dt className="opacity-70">Document</dt>
-        <dd className="break-all">{invoice.docHash === zeroHash ? "none" : invoice.docHash}</dd>
-      </dl>
+        );
+
+  const label = invoiceLabel(invoice, now);
+  return (
+    <li className="grid gap-3 border-t border-border py-4 text-sm" data-testid={`invoice-${invoice.id}`}>
+      <div className="grid grid-cols-2 items-center gap-x-4 gap-y-1 md:grid-cols-[3rem_1.2fr_1.6fr_1fr_1.2fr_9rem]">
+        <span className="text-muted-foreground">#{invoice.id.toString()}</span>
+        <strong className="font-semibold">{money(invoice.amount, invoice.token)}</strong>
+        <span title={invoice.payer}>{payer}</span>
+        <span className="text-muted-foreground">Due {day(invoice.dueDate)}</span>
+        <span className={`tag ${LABEL_TAG[label] ?? ""}`}>{label}</span>
+        <span className="md:justify-self-end">
+          {canCancel(invoice, account) && (
+            <button className="btn-quiet" aria-busy={busy} disabled={busy} onClick={cancel}>
+              {busy ? "Waiting…" : "Cancel invoice"}
+            </button>
+          )}
+        </span>
+      </div>
+      <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground md:pl-16">
+        <span>
+          {money(invoice.paid, invoice.token)} of {money(invoice.amount, invoice.token)} received
+        </span>
+        <span title={invoice.issuer}>issued by <AddressLink address={invoice.issuer} /></span>
+        {invoice.needsVerdict && <span>a clearer checks each payment first</span>}
+        <span title={invoice.docHash === zeroHash ? undefined : invoice.docHash}>
+          {invoice.docHash === zeroHash ? "no document" : `document ${shortAddress(invoice.docHash)}`}
+        </span>
+      </p>
       {entries.length > 0 && (
-        <table className="w-full text-left text-xs">
-          <thead className="opacity-70">
-            <tr>
-              <th className="py-1 font-normal">Entry</th>
-              <th className="py-1 font-normal">From</th>
-              <th className="py-1 font-normal">Amount</th>
-              <th className="py-1 font-normal">State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr key={entry.id.toString()} className="border-t border-black/5 dark:border-white/10">
-                <td className="py-1">#{entry.id.toString()}</td>
-                <td className="py-1" title={entry.payer}>
-                  {shortAddress(entry.payer)}
-                  {entry.sourceChain !== invoice.payerChain && ` (${chainName(entry.sourceChain)})`}
-                </td>
-                <td className="py-1">{money(entry.amount, entry.token)}</td>
-                <td className="py-1">
-                  {entryStateName(entry.state)}
-                  {reasonText(entry.reason) && `: ${reasonText(entry.reason)}`}
-                  {entry.frozen && " (frozen)"}
-                </td>
+        <div className="overflow-x-auto md:pl-16">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Payment</th>
+                <th>From</th>
+                <th>Amount</th>
+                <th>State</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={entry.id.toString()}>
+                  <td>#{entry.id.toString()}</td>
+                  <td title={entry.payer}>
+                    <AddressLink address={entry.payer} chain={entry.sourceChain} />
+                    {entry.sourceChain !== invoice.payerChain && ` (${chainName(entry.sourceChain)})`}
+                  </td>
+                  <td>{money(entry.amount, entry.token)}</td>
+                  <td>
+                    {entryStateName(entry.state)}
+                    {reasonText(entry.reason) && `: ${reasonText(entry.reason)}`}
+                    {entry.frozen && " (frozen)"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      {canCancel(invoice, account) && (
-        <button
-          className="w-fit rounded-md border border-black/15 px-3 py-1 disabled:opacity-50 dark:border-white/20"
-          disabled={busy}
-          onClick={cancel}
-        >
-          {busy ? "Waiting for your wallet…" : "Cancel invoice"}
-        </button>
-      )}
-      {error && <p className="text-red-600">{error}</p>}
+      {error && <p className="text-destructive">{error}</p>}
     </li>
   );
 }

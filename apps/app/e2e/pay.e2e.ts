@@ -22,7 +22,7 @@ async function billCustomer(browser: Browser, amount: string, document?: ReturnT
   await page.goto(`/invoices?as=${OPERATOR}`);
   await expect(page.getByTestId("e2e-wallet")).toHaveText(/0x9965/i);
   const form = page.locator("section").filter({ has: page.getByRole("heading", { name: "Create an invoice", exact: true }) });
-  await form.getByLabel("Payer address").fill(CUSTOMER);
+  await form.getByLabel("Bill to").fill(CUSTOMER);
   await form.getByLabel("Amount").fill(amount);
   if (document) await form.locator('input[type="file"]').setInputFiles(document);
   await form.getByRole("button", { name: "Create invoice" }).click();

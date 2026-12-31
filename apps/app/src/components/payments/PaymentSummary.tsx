@@ -1,4 +1,5 @@
 import { formatUnits } from "viem";
+import { AddressLink } from "@/components/AddressLink";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { ccipAdapterAddress } from "@tpl/shared/generated";
@@ -17,7 +18,10 @@ export function PaymentSummary({ calls }: { calls: Call[] }) {
         if (d.kind === "eth") {
           return (
             <li key={i}>
-              Pay <strong>{formatToken(d.amount, ETH_DECIMALS)} ETH</strong> to <span className="font-mono">{shortAddress(d.to)}</span>
+              Pay <strong>{formatToken(d.amount, ETH_DECIMALS)} ETH</strong> to{" "}
+              <span className="font-mono">
+                <AddressLink address={d.to} />
+              </span>
             </li>
           );
         }
@@ -25,15 +29,20 @@ export function PaymentSummary({ calls }: { calls: Call[] }) {
           const token = tokenByAddress(d.token);
           if (!token) {
             return (
-              <li key={i} className="text-red-600">
+              <li key={i} className="text-destructive">
                 Transfer of an unknown token {d.token}: don&apos;t sign
               </li>
             );
           }
           return (
             <li key={i}>
-              Pay <strong>{formatToken(d.amount, token.decimals)} {token.symbol}</strong> to{" "}
-              <span className="font-mono">{shortAddress(d.to)}</span> <span className="font-mono break-all opacity-60">({d.to})</span>
+              Pay{" "}
+              <strong>
+                {formatToken(d.amount, token.decimals)} {token.symbol}
+              </strong>{" "}
+              to <span className="font-mono">{shortAddress(d.to)}</span> <span className="font-mono break-all text-muted-foreground">
+                (<AddressLink address={d.to} full />)
+              </span>
             </li>
           );
         }
@@ -42,21 +51,28 @@ export function PaymentSummary({ calls }: { calls: Call[] }) {
           const ours = d.adapter.toLowerCase() === ccipAdapterAddress[HUB_CHAIN_ID].toLowerCase();
           if (!ours || !token || routeProblem(d)) {
             return (
-              <li key={i} className="text-red-600">
-                {ours ? (routeProblem(d) ?? `Payout of an unknown token ${d.token}`) : `Payout through an unknown contract ${d.adapter}`}: don&apos;t sign
+              <li key={i} className="text-destructive">
+                {ours ? (routeProblem(d) ?? `Payout of an unknown token ${d.token}`) : `Payout through an unknown contract ${d.adapter}`}: don&apos;t
+                sign
               </li>
             );
           }
           return (
             <li key={i}>
-              Pay <strong>{formatUnits(d.amount, token.decimals)} {token.symbol}</strong> to{" "}
-              <span className="font-mono">{shortAddress(d.payee)}</span> on <strong>{chainName(d.chainSelector)}</strong>{" "}
-              <span className="font-mono break-all opacity-60">({d.payee})</span>, with up to {formatUnits(d.maxFee, ETH_DECIMALS)} ETH for the cross-chain fee
+              Pay{" "}
+              <strong>
+                {formatUnits(d.amount, token.decimals)} {token.symbol}
+              </strong>{" "}
+              to <span className="font-mono">{shortAddress(d.payee)}</span> on <strong>{chainName(d.chainSelector)}</strong>{" "}
+              <span className="font-mono break-all text-muted-foreground">
+                (<AddressLink address={d.payee} chain={d.chainSelector} full />)
+              </span>, with up to {formatUnits(d.maxFee, ETH_DECIMALS)} ETH for
+              the cross-chain fee
             </li>
           );
         }
         return (
-          <li key={i} className="text-red-600">
+          <li key={i} className="text-destructive">
             Payment {i + 1} is not a plain payment: don&apos;t sign
           </li>
         );

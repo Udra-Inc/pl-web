@@ -1,0 +1,430 @@
+/*
+ * The look both apps share (W12). The colour names are shadcn/ui's, so one of its components can be copied in later and
+ * match without edits; `success`, `warning` and the `-soft` tints are ours. Plain CSS on top of Tailwind, no packages.
+ */
+
+/* Sora, SIL Open Font License (public/fonts/sora-OFL.txt): served by each app itself, so no page asks Google for it. */
+@font-face {
+  font-family: Sora;
+  src: url("/fonts/sora.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+/* One dark look (D89). Orange is the calico's: it marks what to press and what is selected. */
+:root {
+  --background: #0d0b26;
+  --glow: #2a1f6b;
+  --foreground: #f7f3ff;
+  --card: #221a55;
+  --card-foreground: var(--foreground);
+  --muted: #191444;
+  --muted-foreground: #c9c4f2;
+  --border: rgb(255 255 255 / 0.16);
+  --input: rgb(255 255 255 / 0.28);
+  --ring: #ffa552;
+  --primary: #ffa552;
+  --primary-foreground: #1a1238;
+  --accent: rgb(255 165 82 / 0.22);
+  --accent-foreground: #ffc48c;
+  --destructive: #ffa3a3;
+  --destructive-soft: rgb(255 120 120 / 0.15);
+  --success: #9ff0c4;
+  --success-soft: rgb(110 230 170 / 0.13);
+  --warning: #ffd9ad;
+  --warning-soft: rgb(255 180 100 / 0.15);
+  --everyone: #9b7bff;
+  --radius: 0.75rem;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-everyone: var(--everyone);
+}
+
+@layer base {
+  body {
+    background: radial-gradient(60rem 36rem at 42% 18rem, var(--glow), transparent 75%) no-repeat var(--background);
+    color: var(--foreground);
+    font-family: Sora, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  option,
+  optgroup {
+    background: var(--card);
+    color: var(--foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .panel {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 1.5rem;
+  }
+  .row-item {
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.875rem;
+  }
+  .field {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--input);
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--foreground);
+    padding: 0.75rem 0.875rem;
+    transition: border-color 120ms, box-shadow 120ms;
+  }
+  .field:hover:not(:disabled) {
+    border-color: var(--muted-foreground);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: inset 0 -2px 0 var(--primary);
+  }
+  /* The one number the page is about: the amount and its token share a baseline and one line, which fills on focus */
+  .amount-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    border-bottom: 2px solid var(--input);
+    background: linear-gradient(var(--primary), var(--primary)) no-repeat left bottom / 0 3px;
+    transition: background-size 260ms ease-out, border-color 150ms;
+  }
+  .amount-row:hover {
+    border-color: var(--muted-foreground);
+  }
+  .amount-row:focus-within {
+    border-color: transparent;
+    background-size: 100% 3px;
+  }
+  .field-amount {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    color: #ffffff;
+  }
+  .field-amount:focus,
+  .field-unit:focus {
+    outline: none;
+  }
+  .amount,
+  .field-amount {
+    font-size: clamp(3.5rem, 9vw, 6rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.045em;
+    font-variant-numeric: normal;
+  }
+  .amount {
+    color: #ffffff;
+    overflow-wrap: anywhere;
+  }
+  .field-unit {
+    flex: none;
+    border: 0;
+    transition: color 150ms;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: 1.375rem;
+    font-weight: 500;
+  }
+  .field-unit:hover,
+  .field-unit:focus {
+    color: #ffffff;
+  }
+  .field-amount::placeholder,
+  .field::placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.75;
+  }
+  .btn,
+  .btn-quiet {
+    display: inline-flex;
+    width: fit-content;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, transform 150ms;
+  }
+  .btn {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    padding: 0.6rem 1.25rem;
+  }
+  .btn:hover:not(:disabled) {
+    box-shadow: 0 0.5rem 1.5rem rgb(255 165 82 / 0.28);
+    transform: translateY(-2px);
+    background: color-mix(in srgb, var(--primary) 82%, #ffffff);
+  }
+  .btn-quiet {
+    border-color: var(--input);
+    background: transparent;
+    color: var(--foreground);
+    padding: 0.35rem 0.8rem;
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.06);
+    transform: translateY(-1px);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .btn:active:not(:disabled),
+  .btn-quiet:active:not(:disabled) {
+    box-shadow: none;
+    transform: scale(0.97);
+    transition-duration: 60ms;
+  }
+  .btn:disabled,
+  .btn-quiet:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  /* Waiting for the wallet or the chain: a spinner in the button that was pressed */
+  [aria-busy="true"]:is(.btn, .btn-quiet) {
+    opacity: 0.85;
+    cursor: progress;
+  }
+  [aria-busy="true"]:is(.btn, .btn-quiet)::before {
+    content: "";
+    width: 0.9em;
+    height: 0.9em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 700ms linear infinite;
+  }
+  .btn-main {
+    min-height: 3.75rem;
+    flex-grow: 1;
+    font-size: 1.0625rem;
+  }
+  .link {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .tag {
+    width: fit-content;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.1);
+    padding: 0.1rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .tag-ok {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+  .tag-warn {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+  .tag-bad {
+    background: var(--destructive-soft);
+    color: var(--destructive);
+  }
+  /* The answer to something the person just did */
+  .result-ok {
+    border-radius: 0.5rem;
+    background: var(--success-soft);
+    color: var(--success);
+    padding: 0.7rem 0.9rem;
+    font-weight: 500;
+    animation: settle 220ms ease-out;
+  }
+  .result-ok .text-muted-foreground {
+    color: inherit;
+  }
+  .result-ok a {
+    text-decoration: underline;
+  }
+  .toast {
+    display: flex;
+    max-width: 24rem;
+    align-items: center;
+    gap: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: #2e2470;
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.45);
+    padding: 0.875rem 1.125rem;
+    font-size: 0.875rem;
+    animation: settle 220ms ease-out;
+  }
+  .toast::before {
+    content: "";
+    width: 0.7rem;
+    height: 0.7rem;
+    flex: none;
+    border-radius: 50%;
+    background: var(--success);
+  }
+  .toast-failed::before {
+    background: var(--destructive);
+  }
+  .toast-working::before {
+    border: 2px solid var(--primary);
+    border-right-color: transparent;
+    background: none;
+    animation: spin 700ms linear infinite;
+  }
+  .loading {
+    height: 0.8rem;
+    border-radius: 3px;
+    background: var(--border);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  /* What the page is for on the left, what decides it on the right; the calico lies on the top edge */
+  .split {
+    position: relative;
+    display: grid;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .split > .half {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+  }
+  .split > .half + .half {
+    border-top: 1px solid var(--border);
+  }
+  .with-cat {
+    margin-top: 4.5rem;
+  }
+  /* Room for the tail, which hangs over the edge */
+  .split.with-cat > .cat + .half {
+    padding-top: 3rem;
+  }
+  .cat {
+    position: absolute;
+    z-index: 1;
+    right: 1.5rem;
+    width: 10.5rem;
+    /* The edge it lies on is at 110 of the drawing's 160 units; the drawing is 220 wide */
+    top: calc(10.5rem / -2);
+    pointer-events: none;
+  }
+  @media (min-width: 56rem) {
+    .split {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    }
+    .split > .half,
+    .split.with-cat > .cat + .half {
+      padding: 2.25rem 2.5rem;
+    }
+    .split > .half + .half {
+      margin-block: 2.25rem;
+      border-top: 0;
+      border-left: 1px solid var(--border);
+      padding-block: 0;
+    }
+    .cat {
+      right: 2.75rem;
+      width: 13.75rem;
+      top: calc(13.75rem / -2);
+    }
+  }
+  .cat-tail {
+    transform-origin: 46px 103px;
+    animation: tail 4.5s ease-in-out infinite;
+  }
+  .rows > * {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    border-top: 1px solid var(--border);
+    padding-block: 0.7rem;
+  }
+  .data-table {
+    width: 100%;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+  .data-table th {
+    padding: 0.35rem 0.75rem 0.35rem 0;
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+  .data-table td {
+    border-top: 1px solid var(--border);
+    padding: 0.55rem 0.75rem 0.55rem 0;
+  }
+}
+
+@keyframes tail {
+  50% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

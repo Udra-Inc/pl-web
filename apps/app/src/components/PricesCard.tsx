@@ -1,7 +1,7 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
-import { Card } from "@/components/Card";
+import { Quiet } from "@/components/Card";
 import { ENGINE, REFRESH_MS } from "@tpl/shared/contracts";
 import { formatUsd18 } from "@tpl/shared/format";
 import { priceStatusLabel } from "@tpl/shared/policy";
@@ -27,31 +27,24 @@ export function PricesCard() {
   });
 
   return (
-    <Card title="Prices the engine uses" isPending={isPending} error={error}>
+    <Quiet title="Prices" isPending={isPending} error={error}>
       {data && (
-        <table className="w-full text-sm">
-          <thead className="text-left opacity-70">
-            <tr>
-              <th className="py-1 font-normal">Token</th>
-              <th className="py-1 font-normal">Value of 1</th>
-              <th className="py-1 font-normal">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {TOKENS.map((token, i) => {
-              const [usd18, status] = data[i];
-              const label = priceStatusLabel(status);
-              return (
-                <tr key={token.symbol} className="border-t border-black/5 dark:border-white/10">
-                  <td className="py-2 font-mono">{token.symbol}</td>
-                  <td className="py-2">{formatUsd18(usd18)}</td>
-                  <td className={label === "OK" ? "py-2" : "py-2 font-medium text-amber-700"}>{label}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <dl className="rows text-sm">
+          {TOKENS.map((token, i) => {
+            const [usd18, status] = data[i];
+            const label = priceStatusLabel(status);
+            return (
+              <div key={token.symbol}>
+                <dt>{token.symbol}</dt>
+                <dd>
+                  {formatUsd18(usd18)}
+                  {label !== "OK" && <span className="text-warning"> {label}</span>}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
       )}
-    </Card>
+    </Quiet>
   );
 }

@@ -1,48 +1,100 @@
 "use client";
 
-import { useConnection, useReadContracts } from "wagmi";
-import { treasurySafeAddress, usdcAbi, usdcAddress } from "@tpl/shared/generated";
-import { ENGINE, HUB_CHAIN_ID } from "@tpl/shared/contracts";
-import { formatToken, formatUsd18, roleId, shortAddress } from "@tpl/shared/format";
+import { useReadContracts } from "wagmi";
+import { AddressLink } from "@/components/AddressLink";
+import { Loading } from "@/components/Card";
+import { Cat } from "@/components/Cat";
+import { useBudgets, useSafeUsdc, type Budget } from "@/hooks/useBudgets";
+import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
+import { formatToken, formatUsd18, roleId } from "@tpl/shared/format";
+import { treasurySafeAddress } from "@tpl/shared/generated";
+import { PAUSE_SCOPES } from "@tpl/shared/policy";
 
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
 const USDC_DECIMALS = 6;
-const SHOWN_ROLES = ["OPERATOR", "APPROVER", "CLEARER"] as const;
-const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const SCOPE_NAME: Record<(typeof PAUSE_SCOPES)[number], string> = {
+  PAUSE_ALL: "All payments",
+  OPERATOR: "Operator payments",
+  AGENT: "Agent payments",
+};
 
-/** W1 proof that reads work: the Safe, its USDC balance, the hard cap, and the connected wallet's roles. */
+/** What the Safe holds, whether payments run, and what may still be spent (W2, D89). The calico wakes up for a pause. */
 export function TreasuryOverview() {
-  const { address } = useConnection();
-  const account = address ?? ZERO_ADDRESS;
-
-  const { data, error, isPending } = useReadContracts({
+  const safe = useSafeUsdc();
+  const { budgets, error: budgetsError } = useBudgets();
+  const rules = useReadContracts({
     allowFailure: false,
+    query: { refetchInterval: REFRESH_MS },
     contracts: [
       { ...ENGINE, functionName: "hardCapUsd" },
-      { address: usdcAddress[HUB_CHAIN_ID], abi: usdcAbi, chainId: HUB_CHAIN_ID, functionName: "balanceOf", args: [SAFE] },
-      // One entry per SHOWN_ROLES item, same order (written out so each read keeps its own type).
-      { ...ENGINE, functionName: "hasRole", args: [roleId("OPERATOR"), account] },
-      { ...ENGINE, functionName: "hasRole", args: [roleId("APPROVER"), account] },
-      { ...ENGINE, functionName: "hasRole", args: [roleId("CLEARER"), account] },
+      // One entry per PAUSE_SCOPES item, same order.
+      { ...ENGINE, functionName: "isPaused", args: [roleId(PAUSE_SCOPES[0])] },
+      { ...ENGINE, functionName: "isPaused", args: [roleId(PAUSE_SCOPES[1])] },
+      { ...ENGINE, functionName: "isPaused", args: [roleId(PAUSE_SCOPES[2])] },
     ],
   });
-
-  if (isPending) return <p className="text-sm opacity-70">Reading Sepolia…</p>;
-  if (error) return <p className="text-sm text-red-600">Could not read the contracts: {error.message}</p>;
-
-  const [hardCap, safeUsdc, ...hasRoles] = data;
-  const myRoles = SHOWN_ROLES.filter((_, i) => hasRoles[i]);
+  const error = safe.error ?? rules.error ?? budgetsError;
+  const [hardCap, ...paused] = rules.data ?? [];
+  const stopped = PAUSE_SCOPES.filter((_, i) => paused[i]);
 
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-      <dt className="opacity-70">Treasury Safe</dt>
-      <dd className="font-mono">{shortAddress(SAFE)}</dd>
-      <dt className="opacity-70">Safe USDC</dt>
-      <dd>{formatToken(safeUsdc, USDC_DECIMALS)}</dd>
-      <dt className="opacity-70">Hard cap per payment</dt>
-      <dd>{formatUsd18(hardCap)}</dd>
-      <dt className="opacity-70">Your roles</dt>
-      <dd>{address ? myRoles.join(", ") || "none" : "connect a wallet"}</dd>
-    </dl>
+    <section className="split with-cat">
+      <Cat awake={stopped.length > 0} />
+      <div className="half justify-center">
+        <h2 className="text-muted-foreground" title={SAFE}>
+          In the Safe <AddressLink address={SAFE} />
+        </h2>
+        {error ? (
+          <p className="text-sm text-destructive">Could not read the contracts: {error.message}</p>
+        ) : safe.data === undefined ? (
+          <Loading label="Reading the chain…" />
+        ) : (
+          <p className="flex flex-wrap items-baseline gap-x-4">
+            <strong className="amount">{formatToken(safe.data, USDC_DECIMALS)}</strong>
+            <span className="text-2xl font-medium text-muted-foreground">USDC</span>
+          </p>
+        )}
+        {rules.data && hardCap !== undefined && (
+          <p className="leading-relaxed">
+            {stopped.length === 0 ? (
+              <span className="font-medium text-success">All payments running.</span>
+            ) : (
+              <span className="font-medium text-destructive">Paused: {stopped.map((scope) => SCOPE_NAME[scope]).join(", ")}.</span>
+            )}{" "}
+            No single payment can be more than {formatUsd18(hardCap)}, whoever signs it.
+          </p>
+        )}
+      </div>
+      <div className="half justify-center">
+        <h2 className="text-muted-foreground">Left to spend</h2>
+        {budgets ? (
+          <>
+            <Bar label="Operators" budget={budgets.operator} color="bg-primary" />
+            <Bar label="Agents" budget={budgets.agent} color="bg-primary" />
+            <Bar label="Everyone together" budget={budgets.everyone} color="bg-everyone" />
+            <p className="text-xs text-muted-foreground">Budgets refill a little every second.</p>
+          </>
+        ) : (
+          !error && <Loading label="Reading the budgets…" />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Bar({ label, budget, color }: { label: string; budget: Budget; color: string }) {
+  const percent = budget.capacity === 0n ? 0 : Number((budget.left * 1000n) / budget.capacity) / 10;
+  return (
+    <div className="grid gap-2 text-sm">
+      <p className="flex flex-wrap justify-between gap-x-3">
+        {label}
+        <span>
+          {formatUsd18(budget.left)} <span className="text-muted-foreground">of {formatUsd18(budget.capacity)}</span>
+        </span>
+      </p>
+      <div className="h-2 overflow-hidden rounded bg-white/10">
+        <div className={`h-full rounded transition-[width] duration-500 ${color}`} style={{ width: `${percent}%` }} />
+      </div>
+    </div>
   );
 }

@@ -4,12 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatUnits } from "viem";
 import { useConnection, usePublicClient, useReadContract, useSignTypedData, useWriteContract } from "wagmi";
-import { Card } from "@/components/Card";
+import { BudgetStrip } from "@/components/BudgetStrip";
+import { Loading } from "@/components/Card";
+import { Cat } from "@/components/Cat";
+import { etherscanLink, SENT, useToast } from "@/components/Toasts";
 import { CopyBox } from "@/components/payments/CopyBox";
+import { PaymentSummary } from "@/components/payments/PaymentSummary";
+import { PaymentRules } from "@/components/payments/PaymentRules";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
-import { VerdictLine } from "@/components/payments/VerdictLine";
 import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
-import { useMyRoles } from "@/hooks/useMyRoles";
 import { usePayees } from "@/hooks/usePayees";
 import { ADAPTER, usePayoutChecks } from "@/hooks/usePayoutChecks";
 import { useVerdict } from "@/hooks/useVerdict";
@@ -40,6 +43,7 @@ const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
 const OPERATOR = roleId("OPERATOR");
 const DENY = 2;
+const DEFAULT_TOKEN = "USDC";
 
 type Sharing = { state: "sharing" } | { state: "shared" } | { state: "failed"; error: string };
 
@@ -51,17 +55,18 @@ type Sharing = { state: "sharing" } | { state: "shared" } | { state: "failed"; e
  */
 export function ProposeForm() {
   const { address } = useConnection();
-  const { roles } = useMyRoles(address);
   const { payees, block } = usePayees();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const signTypedData = useSignTypedData();
   const writeContract = useWriteContract();
   const queryClient = useQueryClient();
 
+  const startToast = useToast();
+
   const [payeeKey, setPayeeKey] = useState("");
-  const [symbol, setSymbol] = useState(TOKENS[0]!.symbol);
+  const [symbol, setSymbol] = useState(DEFAULT_TOKEN);
   const [amountText, setAmountText] = useState("");
-  const [proposed, setProposed] = useState<ProposalPackage | null>(null);
+  const [proposed, setProposed] = useState<ProposalPackage | null>(null); // the last one: its result stays under the emptied form
   const [sharing, setSharing] = useState<Sharing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,6 +103,13 @@ export function ProposeForm() {
     return payoutCalls(ADAPTER.address, { chainSelector: SPOKE_SELECTOR, payee, token: token.address, amount: amountValue, maxFee });
   }
 
+  function clear() {
+    setPayeeKey("");
+    setAmountText("");
+    setSymbol(DEFAULT_TOKEN);
+    setError(null);
+  }
+
   async function share(pkg: ProposalPackage) {
     if (!api) return;
     setSharing({ state: "sharing" });
@@ -116,6 +128,7 @@ export function ProposeForm() {
     setError(null);
     setProposed(null);
     setSharing(null);
+    const progress = startToast("Confirm twice in your wallet: sign the payment, then submit it.");
     try {
       const proposal: Proposal = {
         intentHash: intentHash(SAFE, HUB_CHAIN_ID, calls),
@@ -128,99 +141,124 @@ export function ProposeForm() {
       const call = { address: MODULE, abi: paymentModuleAbi, functionName: "propose", args: [calls, proposal, signature] } as const;
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address }));
       const hash = await writeContract.mutateAsync({ ...call, chainId: HUB_CHAIN_ID, gas });
+      progress.update(SENT);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`propose reverted (tx ${hash})`);
       const pkg = proposalPackage(MODULE, HUB_CHAIN_ID, calls, proposal);
       setProposed(pkg);
+      progress.done("Your payment is proposed.", etherscanLink(hash));
+      clear(); // ready for the next payment, and the same one can't be sent twice by a second click
       void share(pkg);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      progress.fail("The payment was not proposed.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!address) return <Card title="1 · Propose a payment">Connect an OPERATOR wallet to propose.</Card>;
-  if (roles && !roles.operator) {
-    return <Card title="1 · Propose a payment">This wallet is not an OPERATOR member, so it can&apos;t propose.</Card>;
-  }
-
+  const denied = verdict.data?.decision === DENY;
   return (
-    <Card title="1 · Propose a payment" note="OPERATOR" isPending={payees.isPending} error={payees.error}>
-      <div className="grid grid-cols-1 gap-3 text-sm">
-        <label className="grid grid-cols-1 gap-1">
-          <span className="opacity-70">Payee (active)</span>
-          <select className="rounded-md border border-black/15 p-2 dark:border-white/20" value={payeeKey} onChange={(e) => setPayeeKey(e.target.value)}>
-            <option value="">Choose…</option>
-            {[HUB_SELECTOR, SPOKE_SELECTOR].map((selector) => (
-              <optgroup key={selector.toString()} label={`On ${chainName(selector)}`}>
-                {active
-                  .filter((p) => p.chainSelector === selector)
-                  .map((p) => (
-                    <option key={keyOf(p)} value={keyOf(p)}>
-                      {shortAddress(p.payee)} ({p.payee})
+    <>
+      <section className="split with-cat">
+        <Cat awake={denied} />
+        <div className="half text-sm">
+          <h2 className="text-base text-muted-foreground">New payment</h2>
+          {payees.isPending ? (
+            <Loading label="Reading the approved payees…" />
+          ) : payees.error ? (
+            <p className="text-destructive">Could not read the contracts: {payees.error.message}</p>
+          ) : (
+            <fieldset disabled={busy} className="contents">
+              <div className="amount-row">
+                <input
+                  className="field-amount"
+                  aria-label="Amount"
+                  inputMode="decimal"
+                  value={amountText}
+                  onChange={(e) => setAmountText(e.target.value)}
+                  placeholder="0"
+                />
+                <select className="field-unit" aria-label="Token" value={token.symbol} onChange={(e) => setSymbol(e.target.value)}>
+                  {tokens.map((t) => (
+                    <option key={t.symbol} value={t.symbol}>
+                      {t.symbol}
                     </option>
                   ))}
-              </optgroup>
+                </select>
+              </div>
+              {amountText !== "" && !amount.ok && <p className="text-destructive">{amount.error}</p>}
+              <label className="grid grid-cols-1 gap-2">
+                <span className="text-muted-foreground">Pay to</span>
+                <select className="field" value={payeeKey} onChange={(e) => setPayeeKey(e.target.value)}>
+                  <option value="">Choose an approved payee</option>
+                  {[HUB_SELECTOR, SPOKE_SELECTOR].map((selector) => (
+                    <optgroup key={selector.toString()} label={`On ${chainName(selector)}`}>
+                      {active
+                        .filter((p) => p.chainSelector === selector)
+                        .map((p) => (
+                          <option key={keyOf(p)} value={keyOf(p)}>
+                            {shortAddress(p.payee)} ({p.payee})
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              {toBase && quote.data !== undefined && maxFee !== undefined && (
+                <p data-testid="payout-fee" className="leading-relaxed text-muted-foreground">
+                  Goes to Base Sepolia over CCIP. The fee is {formatUnits(quote.data, 18)} ETH now, paid by the Safe. The proposal allows up to{" "}
+                  {formatUnits(maxFee, 18)} ETH in case it rises; what isn&apos;t used returns to the Safe.
+                </p>
+              )}
+              {toBase && <PayoutNotes problems={checks.data?.problems} warnings={checks.data?.warnings} error={quote.error ?? checks.error} />}
+              {verdict.error && <p className="text-destructive">Could not ask the engine: {verdict.error.message}</p>}
+              <div className="mt-auto flex flex-wrap gap-3">
+                <button
+                  className="btn btn-main"
+                  aria-busy={busy}
+                  disabled={!calls || busy || !verdict.data || denied || !payoutReady}
+                  onClick={propose}
+                >
+                  {busy ? "Waiting for your wallet…" : "Sign and submit proposal"}
+                </button>
+                <button className="btn-quiet px-5" disabled={busy || (payeeKey === "" && amountText === "" && !error)} onClick={clear}>
+                  Clear
+                </button>
+              </div>
+            </fieldset>
+          )}
+          {error && <p className="text-destructive">{error}</p>}
+          {proposed && sharing?.state === "sharing" && <p>Proposed on-chain. Sharing it with the approvers…</p>}
+          {proposed && sharing?.state === "shared" && (
+            <div className="result-ok">
+              <p>Proposed and shared: approvers see it under Open proposals.</p>
+              <PaymentSummary calls={proposed.calls} />
+            </div>
+          )}
+          {proposed && sharing?.state === "failed" && (
+            <div className="grid gap-2">
+              <p className="text-destructive">Proposed on-chain, but not shared: {sharing.error}</p>
+              <button className="btn-quiet" onClick={() => share(proposed)}>
+                Try sharing again
+              </button>
+            </div>
+          )}
+          {proposed &&
+            (api ? (
+              <details>
+                <summary className="w-fit text-muted-foreground hover:text-foreground">Or copy the package by hand</summary>
+                <CopyBox label="Proposal package" text={toJson(proposed)} />
+              </details>
+            ) : (
+              <CopyBox label="Proposal package: send it to the approvers" text={toJson(proposed)} />
             ))}
-          </select>
-        </label>
-        <div className="flex gap-3">
-          <label className="grid min-w-0 flex-1 grid-cols-1 gap-1">
-            <span className="opacity-70">Amount</span>
-            <input className="rounded-md border border-black/15 p-2 dark:border-white/20" inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder="250.00" />
-          </label>
-          <label className="grid gap-1">
-            <span className="opacity-70">Token</span>
-            <select className="rounded-md border border-black/15 p-2 dark:border-white/20" value={token.symbol} onChange={(e) => setSymbol(e.target.value)}>
-              {tokens.map((t) => (
-                <option key={t.symbol} value={t.symbol}>
-                  {t.symbol}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
-        {amountText !== "" && !amount.ok && <p className="text-red-600">{amount.error}</p>}
-        {toBase && quote.data !== undefined && maxFee !== undefined && (
-          <p data-testid="payout-fee" className="opacity-80">
-            Goes to Base Sepolia over CCIP. The fee is {formatUnits(quote.data, 18)} ETH now, paid by the Safe. The proposal allows up to{" "}
-            {formatUnits(maxFee, 18)} ETH in case it rises; what isn&apos;t used returns to the Safe.
-          </p>
-        )}
-        {toBase && <PayoutNotes problems={checks.data?.problems} warnings={checks.data?.warnings} error={quote.error ?? checks.error} />}
-        {verdict.error && <p className="text-red-600">Could not ask the engine: {verdict.error.message}</p>}
-        {verdict.data && <VerdictLine verdict={verdict.data} />}
-        <button
-          className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50"
-          disabled={!calls || busy || !verdict.data || verdict.data.decision === DENY || !payoutReady}
-          onClick={propose}
-        >
-          {busy ? "Waiting for your wallet…" : "Sign and submit proposal"}
-        </button>
-        {error && <p className="text-red-600">{error}</p>}
-        {proposed && sharing?.state === "sharing" && <p>Proposed on-chain. Sharing it with the approvers…</p>}
-        {proposed && sharing?.state === "shared" && (
-          <p className="text-green-700 dark:text-green-400">Proposed and shared: approvers see it under Open proposals.</p>
-        )}
-        {proposed && sharing?.state === "failed" && (
-          <div className="grid gap-1">
-            <p className="text-red-600">Proposed on-chain, but not shared: {sharing.error}</p>
-            <button className="w-fit rounded-md border border-black/15 px-3 py-1 dark:border-white/20" onClick={() => share(proposed)}>
-              Try sharing again
-            </button>
-          </div>
-        )}
-        {proposed &&
-          (api ? (
-            <details>
-              <summary className="cursor-pointer opacity-70">Or copy the package by hand</summary>
-              <CopyBox label="Proposal package" text={toJson(proposed)} />
-            </details>
-          ) : (
-            <CopyBox label="Proposal package: send it to the approvers" text={toJson(proposed)} />
-          ))}
-      </div>
-    </Card>
+        <div className="half">
+          <PaymentRules calls={calls} role={OPERATOR} verdict={calls && verdict.data} empty="Enter a payment to check it" />
+        </div>
+      </section>
+      <BudgetStrip spend={calls && verdict.data && !denied ? verdict.data.usdValue : 0n} />
+    </>
   );
 }

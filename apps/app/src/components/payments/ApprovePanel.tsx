@@ -1,14 +1,17 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { getAddress } from "viem";
+import { Fragment, useState } from "react";
+import { getAddress, type Address } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
-import { Card } from "@/components/Card";
+import { AddressLink } from "@/components/AddressLink";
+import { Cat } from "@/components/Cat";
+import { useToast } from "@/components/Toasts";
 import { CopyBox } from "@/components/payments/CopyBox";
+import { PasteBox } from "@/components/payments/PasteBox";
+import { PaymentRules } from "@/components/payments/PaymentRules";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
-import { VerdictLine } from "@/components/payments/VerdictLine";
 import { ccipAdapterAddress, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
 import { useMyRoles } from "@/hooks/useMyRoles";
 import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
@@ -17,6 +20,7 @@ import { useVerdict } from "@/hooks/useVerdict";
 import { api, ApiError, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
+import { singlePayment } from "@/lib/payment";
 import { chainProblems } from "@/lib/proposalChecks";
 import {
   approvalPackage,
@@ -30,6 +34,7 @@ import {
 } from "@/lib/proposal";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
+const NO_ROLE = `0x${"0".repeat(64)}` as const;
 const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID], adapter: ccipAdapterAddress[HUB_CHAIN_ID] };
 
 /**
@@ -38,13 +43,24 @@ const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddre
  * The wallet only shows hashes, so this panel checks the package against the app's own module, chain and Safe,
  * and against the proposal stored on-chain, before it offers to sign.
  */
-export function ApprovePanel({ initialProposal = "" }: { initialProposal?: string }) {
+export function ApprovePanel({
+  initialProposal = "",
+  signers,
+  onApproved,
+}: {
+  initialProposal?: string;
+  /** Who has approved the proposal from the list already; unknown for a pasted one. */
+  signers?: Address[];
+  onApproved: () => void;
+}) {
   const { address } = useConnection();
   const { roles } = useMyRoles(address);
   const signTypedData = useSignTypedData();
   const queryClient = useQueryClient();
 
   const [text, setText] = useState(initialProposal);
+  const startToast = useToast();
+  const [busy, setBusy] = useState(false); // from the check before the wallet opens until the approval is saved
   const [approvalJson, setApprovalJson] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +78,7 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
   const problems = pkg ? [...checkProposalPackage(pkg, TRUSTED), ...payouts.flatMap((payout) => routeProblem(payout) ?? [])] : [];
 
   const stored = useStoredProposal(pkg?.proposalId);
-  const verdict = useVerdict(pkg?.calls, pkg?.proposal.role ?? `0x${"0".repeat(64)}`, pkg?.proposal.proposer);
+  const verdict = useVerdict(pkg?.calls, pkg?.proposal.role ?? NO_ROLE, pkg?.proposal.proposer);
 
   // Only shown: a paused lane or a high fee stops the execution, not the approval, and may be over by then
   const checks = usePayoutChecks(problems.length === 0 ? payouts : []);
@@ -81,6 +97,8 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
     if (!pkg || !address) return;
     setError(null);
     setSaved(null);
+    setBusy(true);
+    const progress = startToast();
     try {
       // Re-read the module right before signing: the list or another tab may be a block behind (W3a).
       const fresh = (await stored.refetch()).data;
@@ -97,6 +115,7 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
       const signed = approvalPackage({ approval, signature });
       setApprovalJson(toJson(signed));
       if (api) {
+        progress.update("Signed. Sharing it with the team.");
         try {
           await api.postApproval(pkg.proposalId, signed);
           setSaved("Approval saved: whoever executes sees it with the proposal.");
@@ -106,50 +125,116 @@ export function ApprovePanel({ initialProposal = "" }: { initialProposal?: strin
         }
         await queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY });
       }
+      setText(""); // done with this one; the result below stays
+      onApproved();
+      progress.done("Your signature is in.");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      progress.fail("The approval was not saved.");
+    } finally {
+      setBusy(false);
     }
   }
 
+  const payment = pkg ? singlePayment(pkg.calls) : undefined;
+  const known = text === initialProposal ? signers : undefined;
   return (
-    <Card title="2 · Approve" note="APPROVER">
-      <div className="grid gap-3 text-sm">
-        <label className="grid gap-1">
-          <span className="opacity-70">{api ? "Pick one under Open proposals, or paste a proposal package" : "Paste the proposal package"}</span>
-          <textarea className="rounded-md border border-black/15 p-2 font-mono text-xs dark:border-white/20" rows={6} value={text} onChange={(e) => { setText(e.target.value); setApprovalJson(null); }} />
-        </label>
-        {parseError && <p className="text-red-600">{parseError}</p>}
+    <section className="split with-cat">
+      <Cat awake={allProblems.length > 0} />
+      <div className="half text-sm">
+        <h2 className="text-base text-muted-foreground">Review payment</h2>
+        {payment && (
+          <p className="flex flex-wrap items-baseline gap-x-4" aria-hidden="true">
+            <strong className="amount">{payment.amount}</strong>
+            <span className="text-2xl font-medium text-muted-foreground">{payment.symbol}</span>
+          </p>
+        )}
         {pkg && (
           <>
             <PaymentSummary calls={pkg.calls} />
-            {verdict.data && <VerdictLine verdict={verdict.data} />}
             <PayoutNotes warnings={[...(checks.data?.problems ?? []), ...(checks.data?.warnings ?? [])]} />
-            {stored.error && <p className="text-red-600">Could not read the proposal: {stored.error.message}</p>}
+            {stored.error && <p className="text-destructive">Could not read the proposal: {stored.error.message}</p>}
             {allProblems.length > 0 && (
-              <ul className="list-disc pl-5 text-red-600">
+              <ul className="list-disc pl-5 text-destructive">
                 {allProblems.map((p) => (
                   <li key={p}>{p}</li>
                 ))}
               </ul>
             )}
             {!address && <p>Connect an APPROVER wallet to sign.</p>}
-            <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!canSign || signTypedData.isPending} onClick={approve}>
-              {signTypedData.isPending ? "Waiting for your wallet…" : "I checked the payment: sign approval"}
-            </button>
           </>
         )}
-        {saved && <p className="text-green-700 dark:text-green-400">{saved}</p>}
-        {error && <p className="text-red-600">{error}</p>}
+        {!pkg && !saved && <p className="text-muted-foreground">Choose Review on a payment under Open proposals.</p>}
+        {parseError && <p className="text-destructive">{parseError}</p>}
+        {saved && <p className="result-ok">{saved}</p>}
+        {error && <p className="text-destructive">{error}</p>}
         {approvalJson &&
           (api && !error ? (
             <details>
-              <summary className="cursor-pointer opacity-70">Or copy the approval by hand</summary>
+              <summary className="w-fit text-muted-foreground hover:text-foreground">Or copy the approval by hand</summary>
               <CopyBox label="Approval package" text={approvalJson} />
             </details>
           ) : (
             <CopyBox label="Approval package: send it to whoever executes" text={approvalJson} />
           ))}
+        <div className="mt-auto grid gap-5">
+          {pkg && (
+            <div className="flex flex-wrap gap-3">
+              <button className="btn btn-main" aria-busy={busy} disabled={!canSign || busy} onClick={approve}>
+                {busy ? "Waiting for your wallet…" : "I checked it: sign"}
+              </button>
+              <button
+                className="btn-quiet px-5"
+                disabled={busy}
+                onClick={() => {
+                  setText("");
+                  setApprovalJson(null);
+                  setError(null);
+                }}
+              >
+                Clear
+              </button>
+            </div>
+          )}
+          <PasteBox>
+            <label className="grid gap-1">
+              <span className="text-muted-foreground">Proposal package</span>
+              <textarea
+                className="field font-mono text-xs"
+                rows={6}
+                disabled={busy}
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setApprovalJson(null);
+                  setSaved(null);
+                  setError(null);
+                }}
+              />
+            </label>
+          </PasteBox>
+        </div>
       </div>
-    </Card>
+      <div className="half">
+        <PaymentRules
+          calls={pkg?.calls}
+          role={pkg?.proposal.role ?? NO_ROLE}
+          verdict={pkg && verdict.data}
+          signed={known?.length}
+          empty="Nothing to sign yet"
+        />
+        {known && known.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Signed by{" "}
+            {known.map((approver, i) => (
+              <Fragment key={approver}>
+                {i > 0 && ", "}
+                <AddressLink address={approver} />
+              </Fragment>
+            ))}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }

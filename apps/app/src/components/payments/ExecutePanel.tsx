@@ -1,23 +1,26 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import type { PublicClient } from "viem";
+import { Fragment, useState } from "react";
+import { parseEventLogs, type Hex, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
+import { AddressLink } from "@/components/AddressLink";
 import { Card } from "@/components/Card";
+import { SENT, useToast } from "@/components/Toasts";
+import { PasteBox } from "@/components/payments/PasteBox";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
-import { VerdictLine } from "@/components/payments/VerdictLine";
 import { ccipAdapterAddress, paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
-import { readPayoutChecks, usePayoutChecks } from "@/hooks/usePayoutChecks";
+import { ADAPTER, readPayoutChecks, usePayoutChecks } from "@/hooks/usePayoutChecks";
 import { PAYOUTS_KEY } from "@/hooks/usePayouts";
 import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
 import { useVerdict } from "@/hooks/useVerdict";
 import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
-import { explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
+import { ccipMessage, explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortAddress } from "@tpl/shared/format";
 import { withGasMargin } from "@/lib/gas";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
+import { headline } from "@/lib/rules";
 import { badSigners, chainProblems } from "@/lib/proposalChecks";
 import {
   checkProposalPackage,
@@ -40,15 +43,27 @@ function errorText(e: unknown): string {
  * Step 3: anyone loads the proposal + its approvals (picked from Open proposals, or pasted) and executes; the module
  * and the guard check everything again (W3, B1b).
  */
-export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { initialProposal?: string; initialApprovals?: string }) {
+export function ExecutePanel({
+  initialProposal = "",
+  initialApprovals = "",
+  onExecuted,
+}: {
+  initialProposal?: string;
+  initialApprovals?: string;
+  onExecuted: () => void;
+}) {
   const { address } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
   const queryClient = useQueryClient();
 
+  const startToast = useToast();
+
   const [proposalText, setProposalText] = useState(initialProposal);
   const [approvalsText, setApprovalsText] = useState(initialApprovals);
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [executed, setExecuted] = useState<ProposalPackage["calls"] | null>(null); // what was just paid, for the confirmation
+  const [sentToBase, setSentToBase] = useState<Hex[]>([]); // CCIP message ids of the payouts it sent, to follow them
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -101,11 +116,29 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
   const needed = verdict.data?.approvalsRequired ?? 0;
   const enough = sorted.length >= needed;
 
+  function clear() {
+    setProposalText("");
+    setApprovalsText("");
+    setError(null);
+  }
+
+  /** Editing a box starts something new: the previous result no longer belongs to it. */
+  function edit(set: (text: string) => void, text: string) {
+    set(text);
+    setExecuted(null);
+    setSentToBase([]);
+    setTxHash(null);
+    setError(null);
+  }
+
   async function execute() {
     if (!pkg || !client) return;
     setBusy(true);
     setError(null);
     setTxHash(null);
+    setExecuted(null);
+    setSentToBase([]);
+    const progress = startToast();
     try {
       const fresh = (await stored.refetch()).data;
       const blocked = fresh ? chainProblems(fresh, pkg, nowSeconds()) : ["Could not read the proposal on-chain"];
@@ -123,58 +156,127 @@ export function ExecutePanel({ initialProposal = "", initialApprovals = "" }: { 
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address })); // also fails here, for free, if it would revert
       const hash = await writeContract.mutateAsync({ ...call, chainId: HUB_CHAIN_ID, gas });
       setTxHash(hash);
+      progress.update(SENT);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("execute reverted: nothing was paid");
+      setExecuted(pkg.calls);
+      if (payouts.length > 0) {
+        // The same event the payouts list reads (usePayouts), from our adapter only
+        const fromAdapter = receipt.logs.filter((log) => log.address.toLowerCase() === ADAPTER.address.toLowerCase());
+        setSentToBase(parseEventLogs({ abi: ADAPTER.abi, eventName: "PayoutSent", logs: fromAdapter }).map((log) => log.args.messageId));
+      }
+      clear();
+      onExecuted();
+      progress.done("The money has left the Safe.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY }), // the service drops it from the list
         payouts.length > 0 && queryClient.invalidateQueries({ queryKey: PAYOUTS_KEY }), // and it shows as sent to Base
       ]);
     } catch (e) {
       setError(errorText(e));
+      progress.fail("Nothing was paid.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Card title="3 · Execute" note="anyone">
+    <Card title="Execute" note="Anyone on the team">
       <div className="grid gap-3 text-sm">
-        <label className="grid gap-1">
-          <span className="opacity-70">{api ? "Proposal package (filled by Review under Open proposals, or pasted)" : "Paste the proposal package"}</span>
-          <textarea className="rounded-md border border-black/15 p-2 font-mono text-xs dark:border-white/20" rows={4} value={proposalText} onChange={(e) => setProposalText(e.target.value)} />
-        </label>
-        <label className="grid gap-1">
-          <span className="opacity-70">{api ? "Approval packages (filled with the saved approvals, or pasted; a blank line between them)" : "Paste the approval packages (separate them with a blank line)"}</span>
-          <textarea className="rounded-md border border-black/15 p-2 font-mono text-xs dark:border-white/20" rows={6} value={approvalsText} onChange={(e) => setApprovalsText(e.target.value)} />
-        </label>
+        {api && proposalText === "" && !executed && <p className="text-muted-foreground">Choose Review on a payment under Open proposals.</p>}
         {pkg && <PaymentSummary calls={pkg.calls} />}
-        {verdict.data && <VerdictLine verdict={verdict.data} />}
+        {pkg && verdict.data && <p className="text-lg font-semibold">{headline(verdict.data, sorted.length)}</p>}
         {payouts.length > 0 && <PayoutNotes problems={checks.data?.problems} warnings={checks.data?.warnings} error={checks.error} />}
         {pkg && (
           <p>
             Approvals: {sorted.length} of {needed} needed
-            {sorted.length > 0 && <> ({sorted.map((s) => shortAddress(s.approval.approver)).join(", ")})</>}
+            {sorted.length > 0 && (
+              <>
+                {" ("}
+                {sorted.map((s, i) => (
+                  <Fragment key={s.approval.approver}>
+                    {i > 0 && ", "}
+                    <AddressLink address={s.approval.approver} />
+                  </Fragment>
+                ))}
+                )
+              </>
+            )}
           </p>
         )}
         {problems.length > 0 && (
-          <ul className="list-disc pl-5 text-red-600">
+          <ul className="list-disc pl-5 text-destructive">
             {problems.map((p) => (
               <li key={p}>{p}</li>
             ))}
           </ul>
         )}
-        <button className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50" disabled={!pkg || problems.length > 0 || !enough || busy || checking || !payoutReady} onClick={execute}>
-          {busy ? "Executing…" : checking ? "Checking…" : "Execute payment"}
-        </button>
+        {(pkg || problems.length > 0) && (
+          <div className="flex flex-wrap gap-3">
+            <button
+              className="btn"
+              aria-busy={busy}
+              disabled={!pkg || problems.length > 0 || !enough || busy || checking || !payoutReady}
+              onClick={execute}
+            >
+              {busy ? "Executing…" : checking ? "Checking…" : "Execute payment"}
+            </button>
+            <button className="btn-quiet" disabled={busy} onClick={clear}>
+              Clear
+            </button>
+          </div>
+        )}
+        {executed && (
+          <div className="result-ok" data-testid="executed">
+            <p>Payment executed.</p>
+            <PaymentSummary calls={executed} />
+            {sentToBase.map(
+              (messageId) =>
+                ccipMessage(messageId) && (
+                  <a key={messageId} className="link" href={ccipMessage(messageId)} target="_blank" rel="noreferrer">
+                    Follow on CCIP
+                  </a>
+                ),
+            )}
+          </div>
+        )}
         {txHash &&
           (explorerTx(txHash) ? (
-            <a className="underline" href={explorerTx(txHash)}>
+            <a className="link" href={explorerTx(txHash)} target="_blank" rel="noreferrer">
               Transaction {shortAddress(txHash)} on Etherscan
             </a>
           ) : (
             <p>Transaction {shortAddress(txHash)}</p>
           ))}
-        {error && <p className="text-red-600">{error}</p>}
+        {error && <p className="text-destructive">{error}</p>}
+        <PasteBox>
+          <label className="grid gap-1">
+            <span className="text-muted-foreground">
+              {api ? "Proposal package (filled by Review under Open proposals, or pasted)" : "Paste the proposal package"}
+            </span>
+            <textarea
+              className="field font-mono text-xs"
+              rows={4}
+              disabled={busy}
+              value={proposalText}
+              onChange={(e) => edit(setProposalText, e.target.value)}
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-muted-foreground">
+              {api
+                ? "Approval packages (filled with the saved approvals, or pasted; a blank line between them)"
+                : "Paste the approval packages (separate them with a blank line)"}
+            </span>
+            <textarea
+              className="field font-mono text-xs"
+              rows={6}
+              disabled={busy}
+              value={approvalsText}
+              onChange={(e) => edit(setApprovalsText, e.target.value)}
+            />
+          </label>
+        </PasteBox>
       </div>
     </Card>
   );

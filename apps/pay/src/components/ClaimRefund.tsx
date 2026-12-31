@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
+import { SENT, useToast } from "@/components/Toasts";
 import { ESCROW } from "@/hooks/useInvoice";
 import { HUB_SELECTOR } from "@/lib/hub";
 import { canClaim } from "@/lib/refunds";
@@ -15,6 +16,7 @@ export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () 
   const { address, chainId } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
+  const startToast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,14 +28,18 @@ export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () 
     if (!client) return;
     setBusy(true);
     setError(null);
+    const progress = startToast();
     try {
       const hash = await writeContract.mutateAsync({ ...ESCROW, functionName: "claimRefund", args: [entry.id] });
+      progress.update(SENT);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("The refund failed on-chain.");
+      progress.done("The money is back in your wallet.");
       onClaimed();
     } catch (e) {
       const message = e instanceof Error ? ((e as { shortMessage?: string }).shortMessage ?? e.message) : String(e);
       setError(message.split("\n")[0]!);
+      progress.fail("The refund was not claimed.");
     } finally {
       setBusy(false);
     }
@@ -41,15 +47,11 @@ export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () 
 
   return (
     <span className="inline-grid gap-1">
-      <button
-        className="w-fit rounded-md bg-foreground px-3 py-1 font-medium text-background disabled:opacity-50"
-        disabled={busy || chainId !== HUB_CHAIN_ID}
-        onClick={claim}
-      >
+      <button className="btn" aria-busy={busy} disabled={busy || chainId !== HUB_CHAIN_ID} onClick={claim}>
         {busy ? "Waiting for your wallet…" : `Claim ${amount} back`}
       </button>
-      {chainId !== HUB_CHAIN_ID && <span className="text-xs text-red-600">Switch your wallet to the invoice&apos;s chain.</span>}
-      {error && <span className="text-xs text-red-600">{error}</span>}
+      {chainId !== HUB_CHAIN_ID && <span className="text-xs text-destructive">Switch your wallet to the invoice&apos;s chain.</span>}
+      {error && <span className="text-xs text-destructive">{error}</span>}
     </span>
   );
 }

@@ -34,14 +34,15 @@ test.describe.serial("payment above the auto limit: propose → 2 approvals → 
     payeeBefore = await usdcBalance(PAYEE);
     safeBefore = await usdcBalance(treasurySafeAddress[foundry.id]);
     const page = await openAs(browser, OPERATOR);
-    const propose = section(page, "1 · Propose a payment");
-    await propose.getByLabel("Payee (active)").selectOption(`${HUB_SELECTOR}:${PAYEE}`);
+    const propose = section(page, "New payment");
+    await propose.getByLabel("Pay to").selectOption(`${HUB_SELECTOR}:${PAYEE}`);
     await propose.getByLabel("Token").selectOption({ label: "USDC" });
     await propose.getByLabel("Amount").fill(AMOUNT);
-    await expect(propose.getByText("NEEDS_APPROVAL")).toBeVisible();
-    await expect(propose.getByText("needs 2 approvals")).toBeVisible();
+    await expect(propose.getByText("Two approvers must sign")).toBeVisible();
     await propose.getByRole("button", { name: "Sign and submit proposal" }).click();
     await expect(propose.getByText("Proposed and shared: approvers see it under Open proposals.")).toBeVisible({ timeout: 60_000 });
+    await expect(propose.getByLabel("Amount")).toHaveValue(""); // W12: ready for the next one
+    await expect(propose.getByLabel("Pay to")).toHaveValue("");
   });
 
   for (const [n, approver] of [
@@ -54,9 +55,9 @@ test.describe.serial("payment above the auto limit: propose → 2 approvals → 
       await expect(list.getByText(`Pay ${AMOUNT} USDC`)).toBeVisible();
       await expect(list.getByText(`${n - 1} approval${n - 1 === 1 ? "" : "s"} so far`)).toBeVisible();
       await list.getByRole("button", { name: "Review" }).click();
-      const approve = section(page, "2 · Approve");
+      const approve = section(page, "Review payment");
       await expect(approve.getByText(`Pay ${AMOUNT} USDC`)).toBeVisible();
-      await approve.getByRole("button", { name: "I checked the payment: sign approval" }).click();
+      await approve.getByRole("button", { name: "I checked it: sign" }).click();
       await expect(approve.getByText("Approval saved: whoever executes sees it with the proposal.")).toBeVisible();
     });
   }
@@ -64,7 +65,8 @@ test.describe.serial("payment above the auto limit: propose → 2 approvals → 
   test("a tampered approval is caught before any transaction (W3a)", async ({ browser }) => {
     const page = await openAs(browser, APPROVER_1);
     await section(page, "Open proposals").getByRole("button", { name: "Review" }).click();
-    const execute = section(page, "3 · Execute");
+    const execute = section(page, "Execute");
+    await execute.getByText("Paste a package by hand").click();
     const box = execute.locator("textarea").nth(1);
     const original = await box.inputValue();
     await box.fill(original.replace(/"nonce": "(\d+)"/, (_m, nonce: string) => `"nonce": "${BigInt(nonce) + 1n}"`));
@@ -75,8 +77,9 @@ test.describe.serial("payment above the auto limit: propose → 2 approvals → 
   test("anyone executes with the saved approvals; the payee is paid; the proposal leaves the list", async ({ browser }) => {
     const page = await openAs(browser, APPROVER_1);
     await section(page, "Open proposals").getByRole("button", { name: "Review" }).click();
-    const execute = section(page, "3 · Execute");
+    const execute = section(page, "Execute");
     await expect(execute.getByText("Approvals: 2 of 2 needed")).toBeVisible();
+    const packages = await execute.locator("textarea").evaluateAll((boxes) => boxes.map((box) => (box as HTMLTextAreaElement).value));
     await execute.getByRole("button", { name: "Execute payment" }).click();
     await expect(execute.getByText(/^Transaction 0x/)).toBeVisible({ timeout: 60_000 });
     await expect(execute.getByText(/reverted|failed/)).toHaveCount(0);
@@ -86,7 +89,14 @@ test.describe.serial("payment above the auto limit: propose → 2 approvals → 
     expect(await usdcBalance(treasurySafeAddress[foundry.id])).toBe(safeBefore - paid);
     await expect(section(page, "Open proposals").getByText("Nothing waiting.")).toBeVisible({ timeout: 30_000 });
 
-    // W3a: the same package can't be approved or executed again.
+    // W12: the panel says what was paid and empties itself.
+    await expect(execute.getByTestId("executed")).toContainText(`Pay ${AMOUNT} USDC`);
+    await expect(execute.locator("textarea").first()).toHaveValue("");
+
+    // W3a: the same package can't be executed again.
+    await execute.getByText("Paste a package by hand").click();
+    await execute.locator("textarea").nth(0).fill(packages[0]!);
+    await execute.locator("textarea").nth(1).fill(packages[1]!);
     await expect(execute.getByText("The proposal was already executed: nothing to do")).toBeVisible({ timeout: 30_000 });
     await expect(execute.getByRole("button", { name: "Execute payment" })).toBeDisabled();
   });

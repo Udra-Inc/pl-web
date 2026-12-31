@@ -24,12 +24,12 @@ export function CopyBox({ label, text }: { label: string; text: string }) {
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{label}</span>
-        <button className="rounded-md border border-black/15 px-3 py-1 text-sm dark:border-white/20" onClick={copy}>
+        <button className="btn-quiet text-sm" onClick={copy}>
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <textarea readOnly value={text} rows={8} className="w-full rounded-md border border-black/10 p-2 font-mono text-xs dark:border-white/15" />
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <textarea readOnly value={text} rows={8} className="field font-mono text-xs" />
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }

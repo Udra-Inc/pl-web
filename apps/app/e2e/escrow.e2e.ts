@@ -21,6 +21,7 @@ test.describe.serial("escrow: checker signs, maker submits, cleared money moves 
   test("approver 1 signs a clear; approver 2 checks and submits it; the money moves to the Safe", async ({ browser }) => {
     const { entryId } = await flaggedPayment();
     const checker = await openAs(browser, APPROVER_1);
+    await checker.getByTestId(`held-${entryId}`).click();
     const card = checker.getByTestId(`payment-${entryId}`);
     await expect(card.getByText("FLAGGED: PAYER_NOT_ALLOWED")).toBeVisible();
     await card.getByRole("button", { name: "Sign: clear" }).click();
@@ -29,6 +30,7 @@ test.describe.serial("escrow: checker signs, maker submits, cleared money moves 
     await expect(card.getByRole("button", { name: /submit clear/ })).toHaveCount(0); // the checker can't be the maker
 
     const maker = await openAs(browser, APPROVER_2);
+    await maker.getByTestId(`held-${entryId}`).click();
     const makerCard = maker.getByTestId(`payment-${entryId}`);
     await expect(makerCard.getByText(`Clear payment #${entryId}: the treasury may take the money.`)).toBeVisible({ timeout: 20_000 });
     await expect(makerCard.getByText(/signature checked in this browser/)).toBeVisible();
@@ -47,12 +49,14 @@ test.describe.serial("escrow: checker signs, maker submits, cleared money moves 
   test("approver 2 signs a reject with a reason; approver 1 submits it", async ({ browser }) => {
     const { entryId } = await flaggedPayment();
     const checker = await openAs(browser, APPROVER_2);
+    await checker.getByTestId(`held-${entryId}`).click();
     const card = checker.getByTestId(`payment-${entryId}`);
     await card.getByLabel(`Reject reason for payment ${entryId}`).fill("wrong_payer");
     await card.getByRole("button", { name: "Sign: reject" }).click();
     await expect(card.getByText("Signed and shared: another approver can now submit it.")).toBeVisible();
 
     const maker = await openAs(browser, APPROVER_1);
+    await maker.getByTestId(`held-${entryId}`).click();
     const makerCard = maker.getByTestId(`payment-${entryId}`);
     await expect(makerCard.getByText(`Reject payment #${entryId} (WRONG_PAYER): the payer may take the money back.`)).toBeVisible({ timeout: 20_000 });
     await makerCard.getByRole("button", { name: "I checked it: submit reject" }).click();
@@ -63,8 +67,9 @@ test.describe.serial("escrow: checker signs, maker submits, cleared money moves 
   test("the operator (the invoices' issuer, not an approver) can't decide", async ({ browser }) => {
     const { entryId } = await flaggedPayment();
     const page = await openAs(browser, OPERATOR);
+    await page.getByTestId(`held-${entryId}`).click();
     const card = page.getByTestId(`payment-${entryId}`);
-    await expect(card.getByText("This wallet is not an APPROVER member. The invoice's issuer can't decide on its payments.")).toBeVisible();
+    await expect(card.getByText("Waiting for two approvers.")).toBeVisible();
     await expect(card.getByRole("button", { name: "Sign: clear" })).toHaveCount(0);
   });
 });

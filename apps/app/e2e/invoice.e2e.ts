@@ -43,7 +43,7 @@ const section = (page: Page, title: string) => page.locator("section").filter({ 
 /** Fills the form, creates the invoice and returns its id from the confirmation. */
 async function createInvoice(page: Page, payer: Address, amount: string): Promise<{ id: bigint; row: Locator }> {
   const form = section(page, "Create an invoice");
-  await form.getByLabel("Payer address").fill(payer);
+  await form.getByLabel("Bill to").fill(payer);
   await form.getByLabel("Amount").fill(amount);
   await form.getByLabel("Token").selectOption({ label: "USDC" });
   await form.getByRole("button", { name: "Create invoice" }).click();
@@ -87,8 +87,8 @@ test.describe.serial("invoices: create → paid into the escrow → listed with 
     await expect(row.getByRole("button", { name: "Cancel invoice" })).toHaveCount(0);
 
     const other = await openAs(browser, APPROVER);
-    await expect(other.getByText("This wallet is not an OPERATOR member, so it can't create invoices.")).toBeVisible();
     await expect(other.getByTestId(`invoice-${id}`)).toBeVisible();
+    await expect(other.getByRole("button", { name: "Create invoice" })).toHaveCount(0);
     await expect(other.getByRole("button", { name: "Cancel invoice" })).toHaveCount(0);
   });
 });

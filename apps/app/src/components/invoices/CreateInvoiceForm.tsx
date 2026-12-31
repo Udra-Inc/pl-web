@@ -2,11 +2,11 @@
 
 import { useState, type ChangeEvent } from "react";
 import { zeroHash, type Hex } from "viem";
-import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { Card } from "@/components/Card";
-import { useMyRoles } from "@/hooks/useMyRoles";
+import { usePublicClient, useWriteContract } from "wagmi";
+import { etherscanLink, SENT, useToast } from "@/components/Toasts";
+import { Cat } from "@/components/Cat";
 import { REGISTRY } from "@/hooks/useInvoices";
-import { api, DOCUMENT_TYPES, uploadInvoiceDocument } from "@/lib/api";
+import { api, documentType, uploadInvoiceDocument } from "@/lib/api";
 import { shortReason } from "@/lib/logScan";
 import {
   buildInvoiceInit,
@@ -24,8 +24,20 @@ import { CHAIN_SELECTORS } from "@tpl/shared/policy";
 
 const DEFAULT_DUE_DAYS = 30;
 const HUB_SELECTOR = Object.keys(CHAIN_SELECTORS).find((s) => CHAIN_SELECTORS[s] === "Sepolia") ?? "";
-const USDC_INDEX = Math.max(0, INVOICE_TOKENS.findIndex((t) => t.symbol === "USDC"));
-const input = "rounded-md border border-black/15 p-2 dark:border-white/20";
+const USDC_INDEX = Math.max(
+  0,
+  INVOICE_TOKENS.findIndex((t) => t.symbol === "USDC"),
+);
+const input = "field";
+const EMPTY: InvoiceForm = {
+  payer: "",
+  payerChain: HUB_SELECTOR,
+  dueDate: "",
+  needsVerdict: false,
+  tokenIndex: USDC_INDEX,
+  amount: "",
+  docHash: zeroHash,
+};
 
 type Doc = { name: string; hash: Hex; bytes: Uint8Array; type: string } | { error: string } | null;
 type Upload = { state: "idle" | "uploading" } | { state: "done"; token: string } | { state: "failed"; error: string };
@@ -37,31 +49,29 @@ type Upload = { state: "idle" | "uploading" } | { state: "done"; token: string }
  * the link's fragment.
  */
 export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined; onCreated: () => void }) {
-  const { address } = useConnection();
-  const { roles } = useMyRoles(address);
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
 
-  const [form, setForm] = useState<InvoiceForm>({
-    payer: "",
-    payerChain: HUB_SELECTOR,
-    dueDate: "",
-    needsVerdict: false,
-    tokenIndex: USDC_INDEX,
-    amount: "",
-    docHash: zeroHash,
-  });
+  const startToast = useToast();
+
+  const [form, setForm] = useState<InvoiceForm>(EMPTY);
+  const [fileKey, setFileKey] = useState(0); // a file input is emptied by remounting it
   const [doc, setDoc] = useState<Doc>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<bigint | null>(null);
+  const [created, setCreated] = useState<{ id: bigint; doc: Doc } | null>(null); // kept after the form empties: the pay link, and a retry
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
 
-  const set = (patch: Partial<InvoiceForm>) => {
-    setForm((f) => ({ ...f, ...patch }));
-    setCreated(null);
-    setUpload({ state: "idle" });
-  };
+  const set = (patch: Partial<InvoiceForm>) => setForm((f) => ({ ...f, ...patch }));
+  const changed = doc !== null || Object.entries(EMPTY).some(([key, value]) => form[key as keyof InvoiceForm] !== value);
+
+  function clear() {
+    setForm(EMPTY);
+    setDoc(null);
+    setFileKey((key) => key + 1);
+    setError(null);
+  }
+
   // Until a date is picked, the default is 30 days after the chain's clock (which arrives after the first render).
   const dueDate = form.dueDate || (now === undefined ? "" : dateInputValue(now, DEFAULT_DUE_DAYS));
   const built = now === undefined ? null : buildInvoiceInit({ ...form, dueDate }, now);
@@ -78,19 +88,21 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
       set({ docHash: zeroHash });
       return;
     }
-    if (!(DOCUMENT_TYPES as readonly string[]).includes(file.type)) {
-      setDoc({ error: "PDF, PNG or JPEG files only." });
+    // The content decides, not the name: a renamed zip is refused here, before the invoice exists.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const type = documentType(bytes);
+    if (!type) {
+      setDoc({ error: "This file isn't a PDF, PNG or JPEG. Choose another one." });
       set({ docHash: zeroHash });
       return;
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
     const hash = documentHash(bytes);
-    setDoc({ name: file.name, hash, bytes, type: file.type });
+    setDoc({ name: file.name, hash, bytes, type });
     set({ docHash: hash });
   }
 
   /** Sends the file to the API for invoice `id`; on failure the button below retries (the invoice already exists). */
-  async function saveDocument(id: bigint) {
+  async function saveDocument(id: bigint, doc: Doc) {
     if (!api || !doc || !("bytes" in doc)) return;
     setUpload({ state: "uploading" });
     try {
@@ -107,107 +119,139 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
     setError(null);
     setCreated(null);
     setUpload({ state: "idle" });
+    const progress = startToast();
     try {
       const hash = await writeContract.mutateAsync({ ...REGISTRY, functionName: "createInvoice", args: [built.init] });
+      progress.update(SENT);
       const receipt = await client.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error(`createInvoice reverted (tx ${hash})`);
-      const id = createdInvoiceId(receipt.logs) ?? null;
-      setCreated(id);
+      const id = createdInvoiceId(receipt.logs);
+      clear();
       onCreated();
-      if (id !== null) await saveDocument(id);
+      progress.done("The invoice is on-chain. Copy its pay link to send it.", etherscanLink(hash));
+      if (id === undefined) return;
+      setCreated({ id, doc });
+      await saveDocument(id, doc);
     } catch (e) {
       setError(shortReason(e));
+      progress.fail("The invoice was not created.");
     } finally {
       setBusy(false);
     }
   }
 
-  const title = "Create an invoice";
-  if (!address) return <Card title={title}>Connect an OPERATOR wallet to create invoices.</Card>;
-  if (roles && !roles.operator) {
-    return <Card title={title}>This wallet is not an OPERATOR member, so it can&apos;t create invoices.</Card>;
-  }
-
   return (
-    <Card title={title} note="OPERATOR">
-      <div className="grid gap-3 text-sm">
-        <label className="grid gap-1">
-          <span className="opacity-70">Payer address</span>
-          <input className={input} value={form.payer} onChange={(e) => set({ payer: e.target.value })} placeholder="0x… (blank: any active payee)" />
-        </label>
-        <div className="flex flex-wrap gap-3">
-          <label className="grid flex-1 gap-1">
-            <span className="opacity-70">Amount</span>
-            <input className={input} inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="500.00" />
-          </label>
-          <label className="grid gap-1">
-            <span className="opacity-70">Token</span>
-            <select className={input} value={form.tokenIndex} onChange={(e) => set({ tokenIndex: Number(e.target.value) })}>
+    <fieldset disabled={busy} className="contents">
+      <section className="split with-cat">
+        <Cat />
+        <div className="half text-sm">
+          <h2 className="text-base text-muted-foreground">Create an invoice</h2>
+          <div className="amount-row">
+            <input
+              className="field-amount"
+              aria-label="Amount"
+              inputMode="decimal"
+              value={form.amount}
+              onChange={(e) => set({ amount: e.target.value })}
+              placeholder="0"
+            />
+            <select className="field-unit" aria-label="Token" value={form.tokenIndex} onChange={(e) => set({ tokenIndex: Number(e.target.value) })}>
               {INVOICE_TOKENS.map((t, i) => (
                 <option key={t.symbol} value={i}>
                   {t.symbol}
                 </option>
               ))}
             </select>
+          </div>
+          {built && !built.ok && form.amount !== "" && <p className="text-destructive">{built.error}</p>}
+          <label className="grid gap-2">
+            <span className="text-muted-foreground">Bill to</span>
+            <input
+              className={input}
+              value={form.payer}
+              onChange={(e) => set({ payer: e.target.value })}
+              placeholder="0x… (blank: any approved payee)"
+            />
           </label>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <label className="grid flex-1 gap-1">
-            <span className="opacity-70">Due date (end of day, UTC)</span>
-            <input className={input} type="date" value={dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
-          </label>
-          <label className="grid flex-1 gap-1">
-            <span className="opacity-70">Payer pays from</span>
-            <select className={input} value={form.payerChain} onChange={(e) => set({ payerChain: e.target.value })}>
-              {Object.entries(CHAIN_SELECTORS).map(([selector, name]) => (
-                <option key={selector} value={selector}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={form.needsVerdict} onChange={(e) => set({ needsVerdict: e.target.checked })} />
-          <span>Needs a CLEARER verdict before the Safe can take the money</span>
-        </label>
-        <label className="grid gap-1">
-          <span className="opacity-70">Document (optional: only its hash goes on-chain)</span>
-          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={pickDocument} />
-        </label>
-        {doc && "hash" in doc && (
-          <p className="break-all text-xs opacity-70">
-            {doc.name}: {doc.hash}.
-          </p>
-        )}
-        {doc && "error" in doc && <p className="text-red-600">{doc.error}</p>}
-        {built && !built.ok && form.amount !== "" && <p className="text-red-600">{built.error}</p>}
-        <button
-          className="w-fit rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50"
-          disabled={!built?.ok || busy || (doc !== null && "error" in doc)}
-          onClick={create}
-        >
-          {busy ? "Waiting for your wallet…" : "Create invoice"}
-        </button>
-        {error && <p className="text-red-600">{error}</p>}
-        {created !== null && <p className="text-green-700 dark:text-green-400">Invoice #{created.toString()} created.</p>}
-        {created !== null && doc && "bytes" in doc && !api && (
-          <p className="opacity-70">No document service is configured: send the file to the payer yourself.</p>
-        )}
-        {upload.state === "uploading" && <p className="opacity-70">Saving the document…</p>}
-        {upload.state === "failed" && created !== null && (
-          <div className="grid gap-2">
-            <p className="text-red-600">The invoice exists, but its document wasn&apos;t saved: {upload.error}</p>
-            <button className="w-fit rounded-md border border-black/15 px-3 py-1 dark:border-white/20" onClick={() => saveDocument(created)}>
-              Retry saving the document
+          <div className="mt-auto flex flex-wrap gap-3">
+            <button className="btn btn-main" aria-busy={busy} disabled={!built?.ok || busy || (doc !== null && "error" in doc)} onClick={create}>
+              {busy ? "Waiting for your wallet…" : "Create invoice"}
+            </button>
+            <button className="btn-quiet px-5" disabled={busy || (!changed && !error)} onClick={clear}>
+              Clear
             </button>
           </div>
-        )}
-        {created !== null && PAY_URL && upload.state !== "uploading" && (
-          <PayLink link={payLink(PAY_URL, created, upload.state === "done" ? upload.token : undefined)} withDocument={upload.state === "done"} />
-        )}
-      </div>
-    </Card>
+          {error && <p className="text-destructive">{error}</p>}
+          {created && <p className="result-ok">Invoice #{created.id.toString()} created.</p>}
+          {created?.doc && "bytes" in created.doc && !api && (
+            <p className="text-muted-foreground">No document service is configured: send the file to the payer yourself.</p>
+          )}
+          {upload.state === "uploading" && <p className="text-muted-foreground">Saving the document…</p>}
+          {upload.state === "failed" && created && (
+            <div className="grid gap-2">
+              <p className="text-destructive">The invoice exists, but its document wasn&apos;t saved: {upload.error}</p>
+              <button className="btn-quiet" onClick={() => saveDocument(created.id, created.doc)}>
+                Retry saving the document
+              </button>
+            </div>
+          )}
+          {created && PAY_URL && upload.state !== "uploading" && (
+            <PayLink link={payLink(PAY_URL, created.id, upload.state === "done" ? upload.token : undefined)} withDocument={upload.state === "done"} />
+          )}
+        </div>
+        <div className="half text-sm">
+          <p className="text-2xl leading-snug font-semibold lg:pt-6">The customer pays into escrow</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-2">
+              <span className="text-muted-foreground">Due, end of day UTC</span>
+              <input className={input} type="date" value={dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+            </label>
+            <label className="grid gap-2">
+              <span className="text-muted-foreground">They pay from</span>
+              <select className={input} value={form.payerChain} onChange={(e) => set({ payerChain: e.target.value })}>
+                {Object.entries(CHAIN_SELECTORS).map(([selector, name]) => (
+                  <option key={selector} value={selector}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="grid gap-2">
+            <span className="text-muted-foreground">Document, optional</span>
+            <input
+              key={fileKey}
+              className="field file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-primary"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+              aria-describedby="document-hint"
+              onChange={pickDocument}
+            />
+            <span id="document-hint" className="text-xs text-muted-foreground">
+              PDF, PNG or JPEG, up to {MAX_DOC_BYTES / 1024 / 1024} MB
+            </span>
+          </label>
+          {doc && "hash" in doc && (
+            <p className="text-xs break-all text-muted-foreground">
+              {doc.name}: {doc.hash}
+            </p>
+          )}
+          {doc && "error" in doc && <p className="text-destructive">{doc.error}</p>}
+          <label className="flex items-start gap-3 leading-relaxed">
+            <input
+              className="mt-0.5 size-5 shrink-0 accent-primary"
+              type="checkbox"
+              checked={form.needsVerdict}
+              onChange={(e) => set({ needsVerdict: e.target.checked })}
+            />
+            A clearer checks each payment before the Safe can take it
+          </label>
+          <p className="mt-auto text-xs leading-relaxed text-muted-foreground">
+            Only the document&apos;s fingerprint goes on-chain. The file stays private.
+          </p>
+        </div>
+      </section>
+    </fieldset>
   );
 }
 
@@ -220,16 +264,14 @@ function PayLink({ link, withDocument }: { link: string; withDocument: boolean }
   }
   return (
     <div className="grid gap-1">
-      <span className="opacity-70">Pay link for the payer</span>
+      <span className="text-muted-foreground">Pay link for the payer</span>
       <div className="flex gap-2">
         <input className={`${input} flex-1 font-mono text-xs`} readOnly value={link} aria-label="Pay link" onFocus={(e) => e.target.select()} />
-        <button className="rounded-md border border-black/15 px-3 dark:border-white/20" onClick={copy}>
+        <button className="btn-quiet" onClick={copy}>
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      {withDocument && (
-        <p className="text-xs opacity-70">Anyone with this link can open the document: send it to the payer only.</p>
-      )}
+      {withDocument && <p className="text-xs text-muted-foreground">Anyone with this link can open the document: send it to the payer only.</p>}
     </div>
   );
 }
