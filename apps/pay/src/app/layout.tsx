@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CatLogo } from "@/components/Cat";
+import { CatLogo } from "@tpl/ui/atoms/Cat";
 import "./globals.css";
-import { Toasts } from "@/components/Toasts";
+import { Toasts } from "@tpl/ui/molecules/Toasts";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {

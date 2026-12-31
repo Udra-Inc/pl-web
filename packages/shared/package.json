@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./theme.css": "./src/theme.css",
     "./generated": "./src/generated.ts",
     "./contracts": "./src/contracts.ts",
     "./tokens": "./src/tokens.ts",

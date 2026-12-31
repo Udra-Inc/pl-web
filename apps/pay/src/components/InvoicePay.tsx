@@ -3,12 +3,12 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { erc20Abi, formatUnits, zeroAddress, zeroHash, type Hex } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { AddressLink } from "@/components/AddressLink";
-import { Cat } from "@/components/Cat";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Cat } from "@tpl/ui/atoms/Cat";
 import { ClaimRefund } from "@/components/ClaimRefund";
 import { ConnectButton } from "@/components/ConnectButton";
 import { OnTheWay, PayFromBase } from "@/components/PayFromBase";
-import { SENT, useToast } from "@/components/Toasts";
+import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { ESCROW, useInvoice } from "@/hooks/useInvoice";
 import { useOnTheWay } from "@/hooks/useSpokePayment";
 import { totalAmount } from "@/lib/crossChain";

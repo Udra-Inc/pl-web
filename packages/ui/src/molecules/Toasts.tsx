@@ -1,14 +1,27 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { explorerTx } from "@tpl/shared/contracts";
 
 const SHOWN_MS = 7_000;
+const SHOWN_WITH_LINK_MS = 10_000; // time to reach the link, by mouse or keyboard
 
 type Kind = "working" | "done" | "failed";
-type Toast = { id: number; kind: Kind; text: string };
+type ToastLink = { href: string; label: string };
+type Toast = { id: number; kind: Kind; text: string; link?: ToastLink };
 
 /** One message that follows a request from the wallet to the chain, then says how it ended. */
-export type Progress = { update: (text: string) => void; done: (text: string) => void; fail: (text: string) => void };
+export type Progress = {
+  update: (text: string) => void;
+  done: (text: string, link?: ToastLink) => void;
+  fail: (text: string) => void;
+};
+
+/** The success toast's link to the transaction; none on a local chain. */
+export function etherscanLink(hash: string): ToastLink | undefined {
+  const href = explorerTx(hash);
+  return href ? { href, label: "View on Etherscan" } : undefined;
+}
 
 export const IN_WALLET = "Check your wallet and confirm.";
 export const SENT = "Request sent. Waiting for the chain to confirm it.";
@@ -28,17 +41,20 @@ export function Toasts({ children }: { children: ReactNode }) {
 
   const start = useCallback((text = IN_WALLET): Progress => {
     const id = nextId.current++;
-    const show = (kind: Kind, message: string) => {
-      setToasts((all) => all.map((toast) => (toast.id === id ? { id, kind, text: message } : toast)));
+    const show = (kind: Kind, message: string, link?: ToastLink) => {
+      setToasts((all) => all.map((toast) => (toast.id === id ? { id, kind, text: message, link } : toast)));
       if (kind === "working") return;
-      const timer = setTimeout(() => {
-        timers.current.delete(timer);
-        setToasts((all) => all.filter((toast) => toast.id !== id));
-      }, SHOWN_MS);
+      const timer = setTimeout(
+        () => {
+          timers.current.delete(timer);
+          setToasts((all) => all.filter((toast) => toast.id !== id));
+        },
+        link ? SHOWN_WITH_LINK_MS : SHOWN_MS,
+      );
       timers.current.add(timer);
     };
     setToasts((all) => [...all, { id, kind: "working", text }]);
-    return { update: (m) => show("working", m), done: (m) => show("done", m), fail: (m) => show("failed", m) };
+    return { update: (m) => show("working", m), done: (m, link) => show("done", m, link), fail: (m) => show("failed", m) };
   }, []);
 
   useEffect(() => {
@@ -48,9 +64,15 @@ export function Toasts({ children }: { children: ReactNode }) {
 
   const list = useMemo(
     () =>
-      toasts.map(({ id, kind, text }) => (
-        <p key={id} className={`toast toast-${kind}`}>
+      toasts.map(({ id, kind, text, link }) => (
+        // The list ignores the pointer so it never covers the page; a toast with a link takes it back
+        <p key={id} className={`toast toast-${kind} ${link ? "pointer-events-auto" : ""}`}>
           {text}
+          {link && (
+            <a className="link whitespace-nowrap" href={link.href} target="_blank" rel="noreferrer">
+              {link.label}
+            </a>
+          )}
         </p>
       )),
     [toasts],

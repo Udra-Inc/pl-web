@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AddressLink } from "@/components/AddressLink";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Loading, Quiet } from "@/components/Card";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { api, OPEN_PROPOSALS_KEY, type StoredProposal } from "@/lib/api";
+import { shortReason } from "@/lib/logScan";
 
 /** How often the list asks the service again: new proposals and approvals show up without a reload. */
 const REFRESH_MS = 15_000;
@@ -32,7 +33,7 @@ export function OpenProposals({ onSelect }: { onSelect: (stored: StoredProposal)
   return (
     <Quiet title="Open proposals">
       {list.isPending && <Loading label="Asking the signature service…" />}
-      {list.error && <p className="text-sm text-destructive">{list.error.message}</p>}
+      {list.error && <p className="text-sm text-destructive">{shortReason(list.error)}</p>}
       {list.data && list.data.length === 0 && (
         <p className="text-sm text-muted-foreground">Nothing waiting. A new proposal shows up here as soon as it is submitted.</p>
       )}

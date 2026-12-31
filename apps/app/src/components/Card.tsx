@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { shortReason } from "@/lib/logScan";
 
 type Section = { title: string; note?: ReactNode; isPending?: boolean; error?: Error | null; children?: ReactNode };
 
@@ -32,7 +33,7 @@ function Heading({ title, note }: Section) {
 }
 
 function Body({ isPending, error, children }: Section) {
-  if (error) return <p className="text-sm text-destructive">Could not read the contracts: {error.message}</p>;
+  if (error) return <p className="text-sm text-destructive">Could not read the contracts: {shortReason(error)}</p>;
   if (isPending) return <Loading label="Reading the chain…" />;
   return children;
 }

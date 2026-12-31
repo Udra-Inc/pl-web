@@ -5,9 +5,10 @@ import { useState } from "react";
 import { zeroAddress, zeroHash, type Address, type Hex } from "viem";
 import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
 import { Quiet } from "@/components/Card";
-import { Cat, Paws } from "@/components/Cat";
-import { AddressLink } from "@/components/AddressLink";
-import { etherscanLink, SENT, useToast } from "@/components/Toasts";
+import { Cat } from "@tpl/ui/atoms/Cat";
+import { Paws } from "@tpl/ui/molecules/Paws";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { RefundToBase } from "@/components/escrow/RefundToBase";
 import { useEscrow } from "@/hooks/useEscrow";
 import { ESCROW } from "@/hooks/useInvoices";
@@ -101,7 +102,7 @@ export function EscrowWorkspace() {
             </div>
           )}
           {!api && <p className="text-sm text-warning">No signature service is configured: decisions can&apos;t be shared.</p>}
-          {decisionsError && <p className="text-sm text-destructive">Couldn&apos;t load shared decisions: {decisionsError.message}</p>}
+          {decisionsError && <p className="text-sm text-destructive">Couldn&apos;t load shared decisions: {shortReason(decisionsError)}</p>}
         </Quiet>
         {chosen && now !== undefined ? (
           <PaymentCard

@@ -1,7 +1,7 @@
 "use client";
 
 import { formatUnits } from "viem";
-import { AddressLink } from "@/components/AddressLink";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Loading, Quiet } from "@/components/Card";
 import { usePayouts, type SentPayout } from "@/hooks/usePayouts";
 import { shortReason } from "@/lib/logScan";

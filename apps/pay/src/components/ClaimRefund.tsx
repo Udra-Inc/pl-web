@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { SENT, useToast } from "@/components/Toasts";
+import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { ESCROW } from "@/hooks/useInvoice";
 import { HUB_SELECTOR } from "@/lib/hub";
 import { canClaim } from "@/lib/refunds";

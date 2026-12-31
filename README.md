@@ -5,16 +5,17 @@ Hub chain: Ethereum Sepolia.
 
 ## Layout (W6, D66)
 
-One repo, two apps, one shared package (npm workspaces):
+One repo, two apps, two shared packages (npm workspaces):
 
 | Folder | What | Deployed as |
 |---|---|---|
 | `apps/app` | The internal app: dashboard, payments (operators, approvers, owners) | Vercel project `pl-web` → https://pl-web-xi.vercel.app |
 | `apps/pay` | The payer app: invoice pay pages (W8), its own wallet setup (Reown AppKit, separate from the internal app's) | Its own Vercel project (Root Directory `apps/pay`) |
 | `packages/shared` | `@tpl/shared`: generated ABIs + addresses, chain and engine config, tokens, formatting, amounts, security headers (+ their tests) | — |
+| `packages/ui` | `@tpl/ui`: how both apps look (D90). `theme.css`, `atoms/` (one small piece: the cat, a paw), `molecules/` (a few atoms doing one job: paws, messages, an address link). No wallet, chain or API code | — |
 
-**The apps never import each other** (`scripts/check-boundaries.mjs`, run by `npm run lint`): code both need goes in
-`packages/shared`. In production the two apps live on separate origins (`app.` and `pay.`), so a bug on a payer page
+`apps → packages/ui → packages/shared`, never the other way. **The apps never import each other**
+(`scripts/check-boundaries.mjs`, run by `npm run lint`): code both need goes in `packages/shared`, or `packages/ui` for looks. In production the two apps live on separate origins (`app.` and `pay.`), so a bug on a payer page
 can't run where approvers sign (D66).
 
 ## Toolchain
@@ -94,7 +95,7 @@ back about 5 hours; a message stuck for longer needs CCIP's manual execution. If
 
 ## Look and roles (W12, D89)
 
-The product name is **Udra Treasury Layer**. Both apps share `packages/shared/src/theme.css`: one dark look, with colour
+The product name is **Udra Treasury Layer**. Both apps share `packages/ui/src/theme.css`: one dark look, with colour
 names that match shadcn/ui's, so one of its components can be copied in later. No UI package is installed. The font (Sora,
 SIL Open Font License) is served by each app from `public/fonts`.
 

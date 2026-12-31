@@ -3,8 +3,8 @@
 import { useState, type ChangeEvent } from "react";
 import { zeroHash, type Hex } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
-import { etherscanLink, SENT, useToast } from "@/components/Toasts";
-import { Cat } from "@/components/Cat";
+import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
+import { Cat } from "@tpl/ui/atoms/Cat";
 import { REGISTRY } from "@/hooks/useInvoices";
 import { api, documentType, uploadInvoiceDocument } from "@/lib/api";
 import { shortReason } from "@/lib/logScan";

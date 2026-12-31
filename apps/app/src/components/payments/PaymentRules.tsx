@@ -1,7 +1,7 @@
 "use client";
 
 import type { Hex } from "viem";
-import { Paws } from "@/components/Cat";
+import { Paws } from "@tpl/ui/molecules/Paws";
 import { useRules } from "@/hooks/useRules";
 import type { Call } from "@/lib/proposal";
 import { headline, type RuleState, type Verdict } from "@/lib/rules";

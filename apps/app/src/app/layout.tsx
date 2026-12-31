@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { TopBar } from "@/components/shell/TopBar";
-import { Toasts } from "@/components/Toasts";
+import { Toasts } from "@tpl/ui/molecules/Toasts";
 import { Providers } from "./providers";
 import "./globals.css";
 

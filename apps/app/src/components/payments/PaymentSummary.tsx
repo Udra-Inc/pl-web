@@ -1,5 +1,5 @@
 import { formatUnits } from "viem";
-import { AddressLink } from "@/components/AddressLink";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { ccipAdapterAddress } from "@tpl/shared/generated";

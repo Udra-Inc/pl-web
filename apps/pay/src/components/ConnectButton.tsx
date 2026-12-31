@@ -72,7 +72,7 @@ function WalletButton({ wanted }: { wanted: number }) {
       <button className="btn-quiet" onClick={() => open({ view: "Account" })}>
         {shortAddress(address)}
       </button>
-      {switchChain.error && <span className="text-destructive">{switchChain.error.message}</span>}
+      {switchChain.error && <span className="text-destructive">{switchChain.error.message.split("\n")[0]}</span>}
     </div>
   );
 }

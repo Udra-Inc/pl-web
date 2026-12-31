@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import { SECURITY_HEADERS } from "../../packages/shared/src/securityHeaders";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@tpl/shared"], // shared code is TypeScript source (W6, D66)
+  transpilePackages: ["@tpl/shared", "@tpl/ui"], // shared code is TypeScript source (W6, D66)
   cacheComponents: true,
   poweredByHeader: false, // don't advertise the framework version
   async headers() {
