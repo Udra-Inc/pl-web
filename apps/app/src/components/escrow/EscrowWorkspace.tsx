@@ -4,12 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { zeroAddress, zeroHash, type Address, type Hex } from "viem";
 import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
-import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
-import { RefundToBase } from "@/components/escrow/RefundToBase";
+
 import { useEscrow } from "@/hooks/useEscrow";
 import { ESCROW } from "@/hooks/useInvoices";
 import { useMyRoles } from "@/hooks/useMyRoles";
-import { api, ApiError, type StoredDecision } from "@/lib/api";
+
+import { api, type StoredDecision } from "@/lib/api";
 import { DECISION_ACTIONS, decisionTypedData, type Decision, type DecisionAction } from "@/lib/decision";
 import {
   DECISION_LIFETIME_SECONDS,
@@ -33,8 +33,11 @@ import { type Entry, reasonText } from "@tpl/shared/invoices";
 import { chainName, HUB_SELECTOR } from "@tpl/shared/policy";
 import { formatMoney, tokenByAddress } from "@tpl/shared/tokens";
 import { shortReason } from "@tpl/shared/errors";
+
+import { RefundToBase } from "@/components/escrow/RefundToBase";
 import { Amount } from "@tpl/ui/atoms/Amount";
 import { Button } from "@tpl/ui/atoms/Button";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
 import { Input } from "@tpl/ui/atoms/Input";
@@ -46,6 +49,7 @@ import { Field } from "@tpl/ui/molecules/Field";
 import { Paws } from "@tpl/ui/molecules/Paws";
 import { Quiet } from "@tpl/ui/molecules/Section";
 import { CatPanel, Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
+import { etherscanLink } from "@tpl/ui/molecules/Toasts";
 
 function time(seconds: bigint): string {
   return `${new Date(Number(seconds) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -231,10 +235,10 @@ function SignDecision({
   onShared: () => void;
 }) {
   const signTypedData = useSignTypedData();
-  const startToast = useToast();
+  const { busy, error, run } = useTransaction();
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState<DecisionAction | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pressed, setPressed] = useState<DecisionAction | null>(null); // which of the two buttons shows the spinner
+  const [signed, setSigned] = useState(false);
 
   if (!account || !roles) return null;
   if (!roles.approver) return <p className="text-muted-foreground">Waiting for two approvers.</p>; // other roles only watch (W12)
@@ -243,13 +247,13 @@ function SignDecision({
   const reject = reasonCode(reason);
 
   async function sign(action: DecisionAction) {
-    if (!api || !account) return;
+    const service = api;
+    if (!service || !account) return;
     const detail = action === "REJECT" ? (reject.ok ? reject.detail : null) : zeroHash;
     if (!detail) return;
-    setBusy(action);
-    setMessage(null);
-    const progress = startToast();
-    try {
+    setPressed(action);
+    setSigned(false);
+    await run({ failed: "The decision was not signed." }, async (tx) => {
       const decision: Decision = {
         entryId: entry.id,
         action,
@@ -259,17 +263,12 @@ function SignDecision({
         deadline: now + DECISION_LIFETIME_SECONDS,
       };
       const signature = await signTypedData.mutateAsync(decisionTypedData(ESCROW.address, HUB_CHAIN_ID, decision));
-      await api.postDecision(decisionPackage(ESCROW.address, HUB_CHAIN_ID, decision, signature));
-      setMessage({ ok: true, text: "Signed and shared: another approver can now submit it." });
+      await service.postDecision(decisionPackage(ESCROW.address, HUB_CHAIN_ID, decision, signature));
+      setSigned(true);
       setReason("");
-      progress.done("Your decision is signed.");
+      tx.done("Your decision is signed.");
       onShared();
-    } catch (e) {
-      setMessage({ ok: false, text: e instanceof ApiError ? e.message : shortReason(e) });
-      progress.fail("The decision was not signed.");
-    } finally {
-      setBusy(null);
-    }
+    });
   }
 
   const blockedClear = entryProblem("CLEAR", entry);
@@ -279,16 +278,16 @@ function SignDecision({
       <Button
         kind="main"
         className="w-full"
-        busy={busy === "CLEAR"}
-        disabled={!api || busy !== null || blockedClear !== null}
+        busy={busy && pressed === "CLEAR"}
+        disabled={!api || busy || blockedClear !== null}
         onClick={() => sign("CLEAR")}
       >
-        {busy === "CLEAR" ? "Waiting for your wallet…" : "Sign: clear"}
+        {busy && pressed === "CLEAR" ? "Waiting for your wallet…" : "Sign: clear"}
       </Button>
       <Field label="Or send it back, with a reason">
         <Input
           placeholder="WRONG_PAYER"
-          disabled={busy !== null}
+          disabled={busy}
           aria-label={`Reject reason for payment ${entry.id}`}
           value={reason}
           onChange={(e) => setReason(e.target.value.toUpperCase())}
@@ -298,13 +297,14 @@ function SignDecision({
       <Button
         kind="quiet"
         className="w-full"
-        busy={busy === "REJECT"}
-        disabled={!api || busy !== null || blockedReject !== null || !reject.ok}
+        busy={busy && pressed === "REJECT"}
+        disabled={!api || busy || blockedReject !== null || !reject.ok}
         onClick={() => sign("REJECT")}
       >
-        {busy === "REJECT" ? "Waiting for your wallet…" : "Sign: reject"}
+        {busy && pressed === "REJECT" ? "Waiting for your wallet…" : "Sign: reject"}
       </Button>
-      {message && (message.ok ? <Result>{message.text}</Result> : <ErrorText>{message.text}</ErrorText>)}
+      {signed && <Result>Signed and shared: another approver can now submit it.</Result>}
+      <ErrorText>{error}</ErrorText>
     </div>
   );
 }
@@ -329,11 +329,9 @@ function SharedDecision({
 }) {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useTransaction();
   const pkg = stored.package;
   const { decision, signature } = pkg.signed;
-  const startToast = useToast();
   const signatureCheck = useQuery({ queryKey: ["decision-signature", stored.digest], queryFn: () => signedByChecker(pkg), staleTime: Infinity });
 
   const problems =
@@ -345,27 +343,17 @@ function SharedDecision({
 
   async function submit() {
     if (!client) return;
-    setBusy(true);
-    setError(null);
-    const progress = startToast();
-    try {
+    await run({ failed: "Nothing was moved or changed." }, async (tx) => {
       const onChainDecision = { ...decision, action: DECISION_ACTIONS.indexOf(decision.action) };
       const functionName = decision.action === "CLEAR" ? "clear" : "reject";
       const hash = await writeContract.mutateAsync({ ...ESCROW, functionName, args: [onChainDecision, signature] });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error(`${functionName} failed on-chain (tx ${hash})`);
-      progress.done(
+      await tx.confirm(client, hash, `${functionName} failed on-chain (tx ${hash})`);
+      tx.done(
         `Payment #${entry.id} is ${decision.action === "CLEAR" ? "cleared: it can move to the Safe" : "rejected: it goes back to its payer"}.`,
         etherscanLink(hash),
       );
       onSubmitted();
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("Nothing was moved or changed.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (
@@ -397,30 +385,18 @@ function SettleCard({ entries, onSettled }: { entries: Entry[]; onSettled: () =>
   const { address } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const startToast = useToast();
+  const { busy, error, run } = useTransaction();
   const ids = settleableIds(entries);
   const cleared = entries.filter((entry) => ids.includes(entry.id));
 
   async function settle() {
     if (!client) return;
-    setBusy(true);
-    setError(null);
-    const progress = startToast();
-    try {
+    await run({ failed: "Nothing was moved or changed." }, async (tx) => {
       const hash = await writeContract.mutateAsync({ ...ESCROW, functionName: "settle", args: [ids] });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error(`settle failed on-chain (tx ${hash})`);
-      progress.done(ids.length === 1 ? "The payment is in the Safe." : `${ids.length} payments are in the Safe.`, etherscanLink(hash));
+      await tx.confirm(client, hash, `settle failed on-chain (tx ${hash})`);
+      tx.done(ids.length === 1 ? "The payment is in the Safe." : `${ids.length} payments are in the Safe.`, etherscanLink(hash));
       onSettled();
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("Nothing was moved or changed.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (

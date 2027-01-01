@@ -3,12 +3,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { erc20Abi, formatUnits, zeroAddress, zeroHash, type Hex } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { ClaimRefund } from "@/components/ClaimRefund";
-import { ConnectButton } from "@/components/ConnectButton";
-import { OnTheWay, PayFromBase } from "@/components/PayFromBase";
-import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { ESCROW, useInvoice } from "@/hooks/useInvoice";
 import { useOnTheWay } from "@/hooks/useSpokePayment";
+import { mined } from "@tpl/ui/hooks/transaction";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
 import { totalAmount } from "@/lib/crossChain";
 import { API_URL, fetchVerifiedDocument, type DocumentResult } from "@/lib/document";
 import {
@@ -28,6 +27,7 @@ import { formatDay, formatToken } from "@tpl/shared/format";
 import { type Entry, type Invoice, invoiceLabel } from "@tpl/shared/invoices";
 import { chainName } from "@tpl/shared/policy";
 import { formatMoney, type Token, tokenByAddress } from "@tpl/shared/tokens";
+
 import { Amount } from "@tpl/ui/atoms/Amount";
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
@@ -40,6 +40,10 @@ import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Field } from "@tpl/ui/molecules/Field";
 import { Row, Rows } from "@tpl/ui/molecules/Rows";
 import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
+import { ClaimRefund } from "@/components/ClaimRefund";
+import { ConnectButton } from "@/components/ConnectButton";
+import { OnTheWay, PayFromBase } from "@/components/PayFromBase";
+
 
 /** The link's fragment (`#doc=…`), read in the browser only: it never reaches the server. */
 function useHash(): string {
@@ -267,8 +271,6 @@ function DocumentPanel({ invoiceId, docHash, token }: { invoiceId: bigint; docHa
 }
 
 type Paid = { messages: string[]; tx: Hex };
-type Step = { state: "idle" } | { state: "busy"; label: string } | { state: "failed"; error: string };
-
 /** What the payment's own transaction recorded, in plain words, with a link to it. */
 function PaidNotice({ paid }: { paid: Paid }) {
   return (
@@ -301,19 +303,18 @@ function PayForm({
 }) {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const startToast = useToast();
+  const { busy, error, run } = useTransaction();
+  const [step, setStep] = useState(""); // which of the two confirmations the button is waiting for
   const [amountText, setAmountText] = useState(() => formatUnits(remaining(invoice), token.decimals));
-  const [step, setStep] = useState<Step>({ state: "idle" });
   const check = checkPayment(invoice, token, payer, amountText);
   const warnings = payWarnings(invoice, now);
   const needsApproval = check.ok && (allowance ?? 0n) < check.amount;
 
   async function pay() {
     if (!check.ok || !client) return;
-    const progress = startToast();
-    try {
+    await run({ failed: "Your payment was not sent." }, async (tx) => {
       if (needsApproval) {
-        setStep({ state: "busy", label: `Step 1 of 2: approve ${amountText} ${token.symbol} in your wallet…` });
+        setStep(`Step 1 of 2: approve ${amountText} ${token.symbol} in your wallet…`);
         const approveTx = await writeContract.mutateAsync({
           address: token.address,
           abi: erc20Abi,
@@ -321,35 +322,26 @@ function PayForm({
           args: [ESCROW.address, check.amount],
           chainId: HUB_CHAIN_ID,
         });
-        const approved = await client.waitForTransactionReceipt({ hash: approveTx });
-        if (approved.status !== "success") throw new Error("The approval failed on-chain.");
+        await mined(client, approveTx, "The approval failed on-chain.");
+        tx.update("Approved. Now confirm the payment in your wallet.");
       }
-      if (needsApproval) progress.update("Approved. Now confirm the payment in your wallet.");
-      setStep({ state: "busy", label: `${needsApproval ? "Step 2 of 2: pay" : "Pay"} ${amountText} ${token.symbol} in your wallet…` });
+      setStep(`${needsApproval ? "Step 2 of 2: pay" : "Pay"} ${amountText} ${token.symbol} in your wallet…`);
       const payTx = await writeContract.mutateAsync({
         ...ESCROW,
         functionName: "payInvoice",
         args: [invoice.id, token.address, check.amount],
       });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash: payTx });
-      if (receipt.status !== "success") throw new Error("The payment failed on-chain.");
+      const receipt = await tx.confirm(client, payTx, "The payment failed on-chain.");
       const recorded = await Promise.all(
         recordedEntryIds(receipt.logs).map((entryId) => client.readContract({ ...ESCROW, functionName: "getEntry", args: [entryId] })),
       );
       const left = remaining(invoice) - check.amount;
       if (left > 0n) setAmountText(formatUnits(left, token.decimals)); // a part was paid: offer the rest, not the same again
-      setStep({ state: "idle" });
-      progress.done("The escrow has your payment.");
+      tx.done("The escrow has your payment.");
       onPaid({ messages: recorded.map(entryMessage), tx: payTx });
-    } catch (e) {
-      const message = e instanceof Error ? ((e as { shortMessage?: string }).shortMessage ?? e.message) : String(e);
-      setStep({ state: "failed", error: message.split("\n")[0]! });
-      progress.fail("Your payment was not sent.");
-    }
+    });
   }
 
-  const busy = step.state === "busy";
   return (
     <section className="grid gap-4">
       <Field tight label={`Amount (${token.symbol})`}>
@@ -362,12 +354,12 @@ function PayForm({
       ))}
       {!check.ok && <ErrorText>{check.error}</ErrorText>}
       <Button kind="main" className="w-full" busy={busy} disabled={!check.ok} onClick={pay}>
-        {busy ? step.label : `Pay ${amountText} ${token.symbol}`}
+        {busy ? step : `Pay ${amountText} ${token.symbol}`}
       </Button>
       {check.ok && needsApproval && !busy && (
         <p className="text-xs text-muted-foreground">Two confirmations: approve exactly this amount for the escrow, then pay.</p>
       )}
-      {step.state === "failed" && <ErrorText>{step.error}</ErrorText>}
+      <ErrorText>{error}</ErrorText>
     </section>
   );
 }

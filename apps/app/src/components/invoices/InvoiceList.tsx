@@ -1,21 +1,22 @@
 "use client";
 
-import { useState } from "react";
 import { zeroAddress, zeroHash, type Address } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
+
 import { REGISTRY } from "@/hooks/useInvoices";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
 import { canCancel, entriesByInvoice, entryStateName, INVOICE_LIMIT, invoiceLabel, reasonText, type Entry, type Invoice } from "@/lib/invoices";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatDay, shortAddress } from "@tpl/shared/format";
 import { chainName } from "@tpl/shared/policy";
 import { formatMoney } from "@tpl/shared/tokens";
-import { shortReason } from "@tpl/shared/errors";
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { Tag, type Tone } from "@tpl/ui/atoms/Tag";
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Quiet } from "@tpl/ui/molecules/Section";
+import { etherscanLink } from "@tpl/ui/molecules/Toasts";
 
 /** The labels that need a colour; the rest stay grey. */
 const LABEL_TONE: Record<string, Tone> = { Paid: "ok", Overdue: "warn" };
@@ -79,28 +80,16 @@ function InvoiceRow({
 }) {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const startToast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useTransaction();
 
   async function cancel() {
     if (!client) return;
-    setBusy(true);
-    setError(null);
-    const progress = startToast();
-    try {
+    await run({ failed: "The invoice was not cancelled." }, async (tx) => {
       const hash = await writeContract.mutateAsync({ ...REGISTRY, functionName: "cancelInvoice", args: [invoice.id] });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error(`cancelInvoice reverted (tx ${hash})`);
-      progress.done(`Invoice #${invoice.id} is cancelled.`, etherscanLink(hash));
+      await tx.confirm(client, hash, `cancelInvoice reverted (tx ${hash})`);
+      tx.done(`Invoice #${invoice.id} is cancelled.`, etherscanLink(hash));
       onChanged();
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("The invoice was not cancelled.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   const payer =

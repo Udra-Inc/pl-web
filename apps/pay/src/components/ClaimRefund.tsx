@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
+
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 import { ESCROW } from "@/hooks/useInvoice";
+
 import { HUB_SELECTOR } from "@/lib/hub";
 import { canClaim } from "@/lib/refunds";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
@@ -17,32 +18,19 @@ export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () 
   const { address, chainId } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const startToast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useTransaction();
 
   if (!canClaim(entry, address, HUB_SELECTOR)) return null;
   const amount = formatMoney(entry.amount, entry.token);
 
   async function claim() {
     if (!client) return;
-    setBusy(true);
-    setError(null);
-    const progress = startToast();
-    try {
+    await run({ failed: "The refund was not claimed." }, async (tx) => {
       const hash = await writeContract.mutateAsync({ ...ESCROW, functionName: "claimRefund", args: [entry.id] });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error("The refund failed on-chain.");
-      progress.done("The money is back in your wallet.");
+      await tx.confirm(client, hash, "The refund failed on-chain.");
+      tx.done("The money is back in your wallet.");
       onClaimed();
-    } catch (e) {
-      const message = e instanceof Error ? ((e as { shortMessage?: string }).shortMessage ?? e.message) : String(e);
-      setError(message.split("\n")[0]!);
-      progress.fail("The refund was not claimed.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (
