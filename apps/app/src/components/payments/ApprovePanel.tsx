@@ -4,16 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { getAddress, type Address } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
-import { useToast } from "@tpl/ui/molecules/Toasts";
-import { PasteBox } from "@/components/payments/PasteBox";
-import { PaymentRules } from "@/components/payments/PaymentRules";
-import { PayoutNotes } from "@/components/payments/PayoutNotes";
-import { PaymentSummary } from "@/components/payments/PaymentSummary";
-import { ccipAdapterAddress, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
-import { useMyRoles } from "@/hooks/useMyRoles";
-import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
+
 import { usePayoutChecks } from "@/hooks/usePayoutChecks";
 import { useVerdict } from "@/hooks/useVerdict";
+import { useMyRoles } from "@/hooks/useMyRoles";
+import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
+import { ccipAdapterAddress, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
 import { api, ApiError, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
@@ -30,6 +28,7 @@ import {
   type ProposalPackage,
 } from "@/lib/proposal";
 import { shortReason } from "@tpl/shared/errors";
+
 import { Amount } from "@tpl/ui/atoms/Amount";
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
@@ -40,6 +39,10 @@ import { CopyBox } from "@tpl/ui/molecules/CopyBox";
 import { ErrorList } from "@tpl/ui/molecules/ErrorList";
 import { Field } from "@tpl/ui/molecules/Field";
 import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
+import { PasteBox } from "@/components/payments/PasteBox";
+import { PaymentRules } from "@/components/payments/PaymentRules";
+import { PayoutNotes } from "@/components/payments/PayoutNotes";
+import { PaymentSummary } from "@/components/payments/PaymentSummary";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const NO_ROLE = `0x${"0".repeat(64)}` as const;
@@ -67,11 +70,9 @@ export function ApprovePanel({
   const queryClient = useQueryClient();
 
   const [text, setText] = useState(initialProposal);
-  const startToast = useToast();
-  const [busy, setBusy] = useState(false); // from the check before the wallet opens until the approval is saved
+  const { busy, error, run, clearError } = useTransaction(); // busy from the check before the wallet opens until the approval is saved
   const [approvalJson, setApprovalJson] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   let pkg: ProposalPackage | undefined;
   let parseError: string | null = null;
@@ -103,11 +104,8 @@ export function ApprovePanel({
 
   async function approve() {
     if (!pkg || !address) return;
-    setError(null);
     setSaved(null);
-    setBusy(true);
-    const progress = startToast();
-    try {
+    await run({ failed: "The approval was not saved." }, async (tx) => {
       // Re-read the module right before signing: the list or another tab may be a block behind (W3a).
       const fresh = (await stored.refetch()).data;
       const blocked = fresh ? chainProblems(fresh, pkg, nowSeconds()) : ["Could not read the proposal on-chain"];
@@ -123,7 +121,7 @@ export function ApprovePanel({
       const signed = approvalPackage({ approval, signature });
       setApprovalJson(toJson(signed));
       if (api) {
-        progress.update("Signed. Sharing it with the team.");
+        tx.update("Signed. Sharing it with the team.");
         try {
           await api.postApproval(pkg.proposalId, signed);
           setSaved("Approval saved: whoever executes sees it with the proposal.");
@@ -135,13 +133,8 @@ export function ApprovePanel({
       }
       setText(""); // done with this one; the result below stays
       onApproved();
-      progress.done("Your signature is in.");
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("The approval was not saved.");
-    } finally {
-      setBusy(false);
-    }
+      tx.done("Your signature is in.");
+    });
   }
 
   const payment = pkg ? singlePayment(pkg.calls) : undefined;
@@ -186,7 +179,7 @@ export function ApprovePanel({
                 onClick={() => {
                   setText("");
                   setApprovalJson(null);
-                  setError(null);
+                  clearError();
                 }}
               >
                 Clear
@@ -203,7 +196,7 @@ export function ApprovePanel({
                   setText(e.target.value);
                   setApprovalJson(null);
                   setSaved(null);
-                  setError(null);
+                  clearError();
                 }}
               />
             </Field>

@@ -11,6 +11,7 @@ async function openAs(browser: Browser, account: string, path: string): Promise<
   const page = await (await browser.newContext()).newPage();
   await page.goto(`${path}?as=${account}`);
   await expect(page.getByTestId("e2e-wallet")).toHaveText(new RegExp(account.slice(0, 6), "i"));
+
   return page;
 }
 
@@ -57,9 +58,11 @@ test("Clear empties the form", async ({ browser }) => {
 test("the rules follow the amount: alone, with approvals, denied; the calico wakes up for a denial (D89)", async ({ browser }) => {
   const page = await openAs(browser, OPERATOR, "/payments");
   await expect(page).toHaveTitle("Payments | Udra Treasury Layer");
+
   const form = page.locator("section").filter({ has: heading(page, "New payment") });
   await form.getByLabel("Pay to").selectOption(`${HUB_SELECTOR}:${OUTSIDER}`);
   await form.getByLabel("Token").selectOption({ label: "USDC" });
+  
   const row = (rule: string) => form.locator("dl > div").filter({ hasText: rule });
 
   await form.getByLabel("Amount").fill("50");
@@ -88,8 +91,10 @@ test("while a request runs the form is locked: two clicks send one transaction, 
     if (/eth_sendTransaction|eth_getTransactionReceipt/.test(body)) await new Promise((resolve) => setTimeout(resolve, 1_500)); // a slow wallet and chain
     await route.continue();
   });
+
   const amount = page.getByLabel("Amount");
   await amount.fill("12");
+
   const button = page.getByRole("button", { name: /Create invoice|Waiting for your wallet/ });
   await button.dblclick();
   await expect(button).toBeDisabled();
@@ -108,11 +113,16 @@ test("a zip renamed to .pdf is refused before the invoice exists; Clear makes th
   const page = await openAs(browser, OPERATOR, "/invoices");
   await expect(page.getByText("PDF, PNG or JPEG, up to 10 MB")).toBeVisible();
   await page.getByLabel("Amount").fill("12");
+
   const create = page.getByRole("button", { name: "Create invoice" });
   await expect(create).toBeEnabled();
-  await page.locator('input[type="file"]').setInputFiles({ name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from([0x50, 0x4b, 3, 4]) });
+
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from([0x50, 0x4b, 3, 4]) });
   await expect(page.getByText("This file isn't a PDF, PNG or JPEG. Choose another one.")).toBeVisible();
   await expect(create).toBeDisabled();
+  
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await page.getByLabel("Amount").fill("12");
   await expect(create).toBeEnabled();
@@ -130,4 +140,41 @@ test("an address that doesn't exist says so and leads back, in both apps", async
     await page.getByRole("link", { name: button }).click();
     await expect(page).toHaveTitle(title);
   }
+});
+
+test("a wallet that says no: nothing is sent, the reason is shown, and the form still works", async ({ browser }) => {
+  const page = await openAs(browser, OPERATOR, "/invoices");
+  let refuse = true;
+  await page.route(/:8545/, async (route) => {
+    const request = JSON.parse(route.request().postData() ?? "{}");
+    if (refuse && request.method === "eth_sendTransaction") {
+      refuse = false;
+      return route.fulfill({ json: { jsonrpc: "2.0", id: request.id, error: { code: 4001, message: "User rejected the request." } } });
+    }
+    await route.continue();
+  });
+
+  const amount = page.getByLabel("Amount");
+  const create = page.getByRole("button", { name: "Create invoice" });
+  await amount.fill("13");
+  await create.click();
+  await expect(page.getByText("The invoice was not created.")).toBeVisible();
+  await expect(page.getByText("User rejected the request.")).toBeVisible();
+  await expect(amount).toHaveValue("13"); // nothing to type again
+  await create.click();
+  await expect(page.getByText(/^Invoice #\d+ created\.$/)).toBeVisible({ timeout: 30_000 });
+});
+
+test("leaving while a request runs: the message still says how it ended", async ({ browser }) => {
+  const page = await openAs(browser, OPERATOR, "/invoices");
+  await page.route(/:8545/, async (route) => {
+    if ((route.request().postData() ?? "").includes("eth_sendTransaction")) await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
+  await page.getByLabel("Amount").fill("14");
+  await page.getByRole("button", { name: "Create invoice" }).click();
+  await expect(page.getByText("Check your wallet and confirm.")).toBeVisible();
+  await menu(page).filter({ hasText: "Escrow" }).click();
+  await expect(page).toHaveTitle("Escrow | Udra Treasury Layer");
+  await expect(page.getByText("The invoice is on-chain. Copy its pay link to send it.")).toBeVisible({ timeout: 30_000 });
 });

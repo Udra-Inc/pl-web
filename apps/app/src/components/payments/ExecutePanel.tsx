@@ -4,18 +4,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { parseEventLogs, type Hex, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
-import { PasteBox } from "@/components/payments/PasteBox";
-import { PayoutNotes } from "@/components/payments/PayoutNotes";
-import { PaymentSummary } from "@/components/payments/PaymentSummary";
-import { ccipAdapterAddress, paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+
 import { ADAPTER, readPayoutChecks, usePayoutChecks } from "@/hooks/usePayoutChecks";
 import { PAYOUTS_KEY } from "@/hooks/usePayouts";
 import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
 import { useVerdict } from "@/hooks/useVerdict";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
 import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
-import { ccipMessage, explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
-import { shortAddress } from "@tpl/shared/format";
 import { withGasMargin } from "@/lib/gas";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { headline } from "@/lib/rules";
@@ -29,7 +25,10 @@ import {
   type ProposalPackage,
   type SignedApproval,
 } from "@/lib/proposal";
-import { shortReason } from "@tpl/shared/errors";
+import { ccipMessage, explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
+import { shortAddress } from "@tpl/shared/format";
+import { ccipAdapterAddress, paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
@@ -39,6 +38,9 @@ import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { ErrorList } from "@tpl/ui/molecules/ErrorList";
 import { Field } from "@tpl/ui/molecules/Field";
 import { Card } from "@tpl/ui/molecules/Section";
+import { PasteBox } from "@/components/payments/PasteBox";
+import { PayoutNotes } from "@/components/payments/PayoutNotes";
+import { PaymentSummary } from "@/components/payments/PaymentSummary";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID], adapter: ccipAdapterAddress[HUB_CHAIN_ID] };
@@ -64,16 +66,13 @@ export function ExecutePanel({
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
   const queryClient = useQueryClient();
-
-  const startToast = useToast();
+  const { busy, error, run, clearError } = useTransaction();
 
   const [proposalText, setProposalText] = useState(initialProposal);
   const [approvalsText, setApprovalsText] = useState(initialApprovals);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [executed, setExecuted] = useState<ProposalPackage["calls"] | null>(null); // what was just paid, for the confirmation
   const [sentToBase, setSentToBase] = useState<Hex[]>([]); // CCIP message ids of the payouts it sent, to follow them
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   let pkg: ProposalPackage | undefined;
   let approvals: ApprovalPackage[] = [];
@@ -127,7 +126,7 @@ export function ExecutePanel({
   function clear() {
     setProposalText("");
     setApprovalsText("");
-    setError(null);
+    clearError();
   }
 
   /** Editing a box starts something new: the previous result no longer belongs to it. */
@@ -136,18 +135,15 @@ export function ExecutePanel({
     setExecuted(null);
     setSentToBase([]);
     setTxHash(null);
-    setError(null);
+    clearError();
   }
 
   async function execute() {
     if (!pkg || !client) return;
-    setBusy(true);
-    setError(null);
     setTxHash(null);
     setExecuted(null);
     setSentToBase([]);
-    const progress = startToast();
-    try {
+    await run({ failed: "Nothing was paid." }, async (tx) => {
       const fresh = (await stored.refetch()).data;
       const blocked = fresh ? chainProblems(fresh, pkg, nowSeconds()) : ["Could not read the proposal on-chain"];
       if (blocked.length > 0) throw new Error(blocked.join("; "));
@@ -164,9 +160,7 @@ export function ExecutePanel({
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address })); // also fails here, for free, if it would revert
       const hash = await writeContract.mutateAsync({ ...call, chainId: HUB_CHAIN_ID, gas });
       setTxHash(hash);
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error("execute reverted: nothing was paid");
+      const receipt = await tx.confirm(client, hash, "execute reverted: nothing was paid");
       setExecuted(pkg.calls);
       if (payouts.length > 0) {
         // The same event the payouts list reads (usePayouts), from our adapter only
@@ -175,17 +169,12 @@ export function ExecutePanel({
       }
       clear();
       onExecuted();
-      progress.done("The money has left the Safe.");
+      tx.done("The money has left the Safe.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY }), // the service drops it from the list
         payouts.length > 0 && queryClient.invalidateQueries({ queryKey: PAYOUTS_KEY }), // and it shows as sent to Base
       ]);
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("Nothing was paid.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (

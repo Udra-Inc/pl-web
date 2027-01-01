@@ -3,8 +3,10 @@
 import { useState, type ChangeEvent } from "react";
 import { zeroHash, type Hex } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
-import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
+
 import { REGISTRY } from "@/hooks/useInvoices";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
 import { api, documentType, uploadInvoiceDocument } from "@/lib/api";
 import {
   buildInvoiceInit,
@@ -19,7 +21,6 @@ import {
 } from "@/lib/invoices";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { CHAIN_SELECTORS } from "@tpl/shared/policy";
-import { shortReason } from "@tpl/shared/errors";
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { Input, Select } from "@tpl/ui/atoms/Input";
@@ -27,6 +28,7 @@ import { Result } from "@tpl/ui/atoms/Result";
 import { AmountField } from "@tpl/ui/molecules/AmountField";
 import { CopyLine } from "@tpl/ui/molecules/CopyBox";
 import { Field } from "@tpl/ui/molecules/Field";
+import { etherscanLink } from "@tpl/ui/molecules/Toasts";
 import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 const DEFAULT_DUE_DAYS = 30;
@@ -57,14 +59,11 @@ type Upload = { state: "idle" | "uploading" } | { state: "done"; token: string }
 export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined; onCreated: () => void }) {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-
-  const startToast = useToast();
+  const { busy, error, run, clearError } = useTransaction();
 
   const [form, setForm] = useState<InvoiceForm>(EMPTY);
   const [fileKey, setFileKey] = useState(0); // a file input is emptied by remounting it
   const [doc, setDoc] = useState<Doc>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ id: bigint; doc: Doc } | null>(null); // kept after the form empties: the pay link, and a retry
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
 
@@ -75,7 +74,7 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
     setForm(EMPTY);
     setDoc(null);
     setFileKey((key) => key + 1);
-    setError(null);
+    clearError();
   }
 
   // Until a date is picked, the default is 30 days after the chain's clock (which arrives after the first render).
@@ -121,29 +120,19 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
 
   async function create() {
     if (!built?.ok || !client) return;
-    setBusy(true);
-    setError(null);
     setCreated(null);
     setUpload({ state: "idle" });
-    const progress = startToast();
-    try {
+    await run({ failed: "The invoice was not created." }, async (tx) => {
       const hash = await writeContract.mutateAsync({ ...REGISTRY, functionName: "createInvoice", args: [built.init] });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error(`createInvoice reverted (tx ${hash})`);
+      const receipt = await tx.confirm(client, hash, `createInvoice reverted (tx ${hash})`);
       const id = createdInvoiceId(receipt.logs);
       clear();
       onCreated();
-      progress.done("The invoice is on-chain. Copy its pay link to send it.", etherscanLink(hash));
+      tx.done("The invoice is on-chain. Copy its pay link to send it.", etherscanLink(hash));
       if (id === undefined) return;
       setCreated({ id, doc });
       await saveDocument(id, doc);
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("The invoice was not created.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (

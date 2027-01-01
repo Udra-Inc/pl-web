@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { erc20Abi, formatUnits, parseEventLogs, type Hex, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
+
 import { REGISTRY, SPOKE } from "@/hooks/useInvoice";
 import { readOnTheWay, useSpokeQuote } from "@/hooks/useSpokePayment";
+import { mined } from "@tpl/ui/hooks/transaction";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
 import { feeToSend, formatFee, spokeProblem, spokeWarnings, totalAmount, type SentPayment } from "@/lib/crossChain";
 import { checkPayment, payWarnings, remaining, type Payer } from "@/lib/pay";
 import { ccipMessage, HUB_CHAIN_ID, SPOKE_CHAIN_ID, spokeExplorerTx } from "@tpl/shared/contracts";
@@ -13,14 +16,13 @@ import { formatToken } from "@tpl/shared/format";
 import { spokeGatewayAbi } from "@tpl/shared/generated";
 import type { Invoice } from "@tpl/shared/invoices";
 import type { Token } from "@tpl/shared/tokens";
+
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
 import { Input } from "@tpl/ui/atoms/Input";
 import { Result } from "@tpl/ui/atoms/Result";
 import { Field } from "@tpl/ui/molecules/Field";
-
-type Step = { state: "idle" } | { state: "busy"; label: string } | { state: "failed"; error: string };
 
 /** Payments that left Base and are still travelling: shown to anyone who opens the invoice, so nobody pays it twice. */
 export function OnTheWay({ payments, token }: { payments: SentPayment[]; token: Token }) {
@@ -66,9 +68,9 @@ export function PayFromBase({
   const client = usePublicClient({ chainId: SPOKE_CHAIN_ID });
   const hub = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const startToast = useToast();
+  const { busy, error, run } = useTransaction();
+  const [step, setStep] = useState(""); // which of the two confirmations the button is waiting for
   const [amountText, setAmountText] = useState(() => formatUnits(remaining(invoice), token.decimals));
-  const [step, setStep] = useState<Step>({ state: "idle" });
   const [sentTx, setSentTx] = useState<Hex | null>(null);
 
   const check = checkPayment(invoice, token, payer, amountText);
@@ -81,10 +83,9 @@ export function PayFromBase({
   async function pay() {
     if (amount === undefined || !client || !hub || !address) return;
     setSentTx(null);
-    const progress = startToast();
-    try {
+    await run({ failed: "Your payment was not sent." }, async (tx) => {
       if (needsApproval) {
-        setStep({ state: "busy", label: `Step 1 of 2: approve ${amountText} ${token.symbol} in your wallet…` });
+        setStep(`Step 1 of 2: approve ${amountText} ${token.symbol} in your wallet…`);
         const approveTx = await writeContract.mutateAsync({
           address: token.address,
           abi: erc20Abi,
@@ -92,11 +93,10 @@ export function PayFromBase({
           args: [SPOKE.address, amount],
           chainId: SPOKE_CHAIN_ID,
         });
-        const approved = await client.waitForTransactionReceipt({ hash: approveTx });
-        if (approved.status !== "success") throw new Error("The approval failed on-chain.");
+        await mined(client, approveTx, "The approval failed on-chain.");
+        tx.update("Approved. Now confirm the payment in your wallet.");
       }
-      if (needsApproval) progress.update("Approved. Now confirm the payment in your wallet.");
-      setStep({ state: "busy", label: `${needsApproval ? "Step 2 of 2: pay" : "Pay"} ${amountText} ${token.symbol} in your wallet…` });
+      setStep(`${needsApproval ? "Step 2 of 2: pay" : "Pay"} ${amountText} ${token.symbol} in your wallet…`);
       // Check once more, now: a payment may have been sent or have arrived since the page last looked. What is travelling
       // is read before the invoice, so one arriving in between counts twice (refused) rather than not at all (paid twice).
       const travelling = await readOnTheWay(client as PublicClient, hub as PublicClient, invoice.id);
@@ -115,26 +115,18 @@ export function PayFromBase({
         args: [invoice.id, token.address, amount],
         value: feeToSend(currentFee),
       });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash: payTx });
-      if (receipt.status !== "success") throw new Error("The payment failed on-chain.");
+      const receipt = await tx.confirm(client, payTx, "The payment failed on-chain.");
       if (parseEventLogs({ abi: spokeGatewayAbi, eventName: "InvoicePaymentSent", logs: receipt.logs }).length === 0) {
         throw new Error("The payment went through, but no cross-chain message was found. Don't pay again; ask the sender.");
       }
       setSentTx(payTx);
       const left = remaining(invoice) - (payer.onTheWay ?? 0n) - amount;
       if (left > 0n) setAmountText(formatUnits(left, token.decimals)); // a part was sent: offer the rest, not the same again
-      setStep({ state: "idle" });
-      progress.done("Your payment left Base.");
+      tx.done("Your payment left Base.");
       onSent();
-    } catch (e) {
-      const message = e instanceof Error ? ((e as { shortMessage?: string }).shortMessage ?? e.message) : String(e);
-      setStep({ state: "failed", error: message.split("\n")[0]! });
-      progress.fail("Your payment was not sent.");
-    }
+    });
   }
 
-  const busy = step.state === "busy";
   const ready = check.ok && problem === null && fee !== undefined;
   return (
     <section className="grid gap-4">
@@ -156,12 +148,12 @@ export function PayFromBase({
       ))}
       <ErrorText>{problem}</ErrorText>
       <Button kind="main" className="w-full" busy={busy} disabled={!ready} onClick={pay}>
-        {busy ? step.label : `Pay ${amountText} ${token.symbol}`}
+        {busy ? step : `Pay ${amountText} ${token.symbol}`}
       </Button>
       {ready && needsApproval && !busy && (
         <p className="text-xs text-muted-foreground">Two confirmations: approve exactly this amount for the payment gateway, then pay.</p>
       )}
-      {step.state === "failed" && <ErrorText>{step.error}</ErrorText>}
+      <ErrorText>{error}</ErrorText>
       {sentTx && (
         <Result data-testid="sent-result">
           Sent from Base Sepolia. <ExternalLink href={spokeExplorerTx(sentTx)}>View the transaction</ExternalLink>

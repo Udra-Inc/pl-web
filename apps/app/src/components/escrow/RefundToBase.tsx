@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { formatUnits, parseEventLogs, type Hex } from "viem";
 import { useConnection, usePublicClient, useReadContract, useWriteContract } from "wagmi";
+
 import { ESCROW } from "@/hooks/useInvoices";
-import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
+
 import { withGasMargin } from "@/lib/gas";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { ccipAdapterAbi, ccipAdapterAddress, escrowAbi } from "@tpl/shared/generated";
-import type { Entry } from "@tpl/shared/invoices";
 import { chainName } from "@tpl/shared/policy";
-import { shortReason } from "@tpl/shared/errors";
+import type { Entry } from "@tpl/shared/invoices";
+
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 
@@ -25,9 +26,7 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
   const { address, chainId } = useConnection();
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const writeContract = useWriteContract();
-  const startToast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useTransaction();
   const quoteArgs = [entry.sourceChain, entry.payer, entry.id, entry.token, entry.amount] as const;
   const quote = useReadContract({ ...ADAPTER, functionName: "quoteRefund", args: quoteArgs, query: { refetchInterval: REFRESH_MS } });
   const paused = useReadContract({ ...ADAPTER, functionName: "isLanePaused", args: [entry.sourceChain], query: { refetchInterval: REFRESH_MS } });
@@ -35,26 +34,16 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
 
   async function refund() {
     if (!client || !address) return;
-    setBusy(true);
-    setError(null);
-    const progress = startToast();
-    try {
+    await run({ failed: "The refund was not sent." }, async (tx) => {
       const value = await client.readContract({ ...ADAPTER, functionName: "quoteRefund", args: quoteArgs });
       const call = { ...ESCROW, functionName: "refundCrossChain", args: [entry.id], value } as const;
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address }));
       const hash = await writeContract.mutateAsync({ ...call, gas });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error("The refund failed on-chain: nothing was sent. The fee may have moved; try again.");
+      const receipt = await tx.confirm(client, hash, "The refund failed on-chain: nothing was sent. The fee may have moved; try again.");
       const [sent] = parseEventLogs({ abi: escrowAbi, eventName: "CrossChainRefundSent", logs: receipt.logs });
-      progress.done("The refund left Sepolia.");
+      tx.done("The refund left Sepolia.");
       onSent(sent?.args.messageId);
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("The refund was not sent.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (

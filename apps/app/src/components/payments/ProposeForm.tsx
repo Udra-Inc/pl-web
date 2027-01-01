@@ -4,23 +4,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatUnits } from "viem";
 import { useConnection, usePublicClient, useReadContract, useSignTypedData, useWriteContract } from "wagmi";
-import { BudgetStrip } from "@/components/BudgetStrip";
-import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
-import { PaymentSummary } from "@/components/payments/PaymentSummary";
-import { PaymentRules } from "@/components/payments/PaymentRules";
-import { PayoutNotes } from "@/components/payments/PayoutNotes";
-import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+
 import { usePayees } from "@/hooks/usePayees";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 import { ADAPTER, usePayoutChecks } from "@/hooks/usePayoutChecks";
 import { useVerdict } from "@/hooks/useVerdict";
-import { parseAmount } from "@tpl/shared/amount";
+
 import { api, OPEN_PROPOSALS_KEY, shareProposal } from "@/lib/api";
 import { withGasMargin } from "@/lib/gas";
+import { isActive } from "@/lib/payees";
 import { LANE_TOKENS, maxFeeFor, payoutsIn } from "@/lib/payouts";
+import { chainName, HUB_SELECTOR, SPOKE_SELECTOR } from "@tpl/shared/policy";
+import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { roleId, shortAddress } from "@tpl/shared/format";
-import { isActive } from "@/lib/payees";
-import { chainName, HUB_SELECTOR, SPOKE_SELECTOR } from "@tpl/shared/policy";
+import { parseAmount } from "@tpl/shared/amount";
 import {
   intentHash,
   payoutCalls,
@@ -36,6 +34,7 @@ import {
 } from "@/lib/proposal";
 import { TOKENS } from "@tpl/shared/tokens";
 import { shortReason } from "@tpl/shared/errors";
+
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { Select } from "@tpl/ui/atoms/Input";
@@ -45,6 +44,12 @@ import { AmountField } from "@tpl/ui/molecules/AmountField";
 import { CopyBox } from "@tpl/ui/molecules/CopyBox";
 import { Field } from "@tpl/ui/molecules/Field";
 import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
+import { etherscanLink } from "@tpl/ui/molecules/Toasts";
+import { BudgetStrip } from "@/components/BudgetStrip";
+import { PaymentSummary } from "@/components/payments/PaymentSummary";
+import { PaymentRules } from "@/components/payments/PaymentRules";
+import { PayoutNotes } from "@/components/payments/PayoutNotes";
+
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
@@ -67,16 +72,13 @@ export function ProposeForm() {
   const signTypedData = useSignTypedData();
   const writeContract = useWriteContract();
   const queryClient = useQueryClient();
-
-  const startToast = useToast();
+  const { busy, error, run, clearError } = useTransaction();
 
   const [payeeKey, setPayeeKey] = useState("");
   const [symbol, setSymbol] = useState(DEFAULT_TOKEN);
   const [amountText, setAmountText] = useState("");
   const [proposed, setProposed] = useState<ProposalPackage | null>(null); // the last one: its result stays under the emptied form
   const [sharing, setSharing] = useState<Sharing | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const now = block.data?.timestamp;
   const active = (payees.data ?? []).filter((p) => now !== undefined && isActive(p, now));
@@ -114,7 +116,7 @@ export function ProposeForm() {
     setPayeeKey("");
     setAmountText("");
     setSymbol(DEFAULT_TOKEN);
-    setError(null);
+    clearError();
   }
 
   async function share(pkg: ProposalPackage) {
@@ -131,12 +133,9 @@ export function ProposeForm() {
 
   async function propose() {
     if (!calls || !address || now === undefined || !client) return;
-    setBusy(true);
-    setError(null);
     setProposed(null);
     setSharing(null);
-    const progress = startToast("Confirm twice in your wallet: sign the payment, then submit it.");
-    try {
+    await run({ start: "Confirm twice in your wallet: sign the payment, then submit it.", failed: "The payment was not proposed." }, async (tx) => {
       const proposal: Proposal = {
         intentHash: intentHash(SAFE, HUB_CHAIN_ID, calls),
         role: OPERATOR,
@@ -148,20 +147,13 @@ export function ProposeForm() {
       const call = { address: MODULE, abi: paymentModuleAbi, functionName: "propose", args: [calls, proposal, signature] } as const;
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address }));
       const hash = await writeContract.mutateAsync({ ...call, chainId: HUB_CHAIN_ID, gas });
-      progress.update(SENT);
-      const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error(`propose reverted (tx ${hash})`);
+      await tx.confirm(client, hash, `propose reverted (tx ${hash})`);
       const pkg = proposalPackage(MODULE, HUB_CHAIN_ID, calls, proposal);
       setProposed(pkg);
-      progress.done("Your payment is proposed.", etherscanLink(hash));
+      tx.done("Your payment is proposed.", etherscanLink(hash));
       clear(); // ready for the next payment, and the same one can't be sent twice by a second click
       void share(pkg);
-    } catch (e) {
-      setError(shortReason(e));
-      progress.fail("The payment was not proposed.");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   const denied = verdict.data?.decision === DENY;
