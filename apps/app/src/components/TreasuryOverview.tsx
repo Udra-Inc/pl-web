@@ -1,14 +1,15 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
-import { AddressLink } from "@/components/AddressLink";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Loading } from "@/components/Card";
-import { Cat } from "@/components/Cat";
+import { Cat } from "@tpl/ui/atoms/Cat";
 import { useBudgets, useSafeUsdc, type Budget } from "@/hooks/useBudgets";
 import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { formatToken, formatUsd18, roleId } from "@tpl/shared/format";
 import { treasurySafeAddress } from "@tpl/shared/generated";
 import { PAUSE_SCOPES } from "@tpl/shared/policy";
+import { shortReason } from "@/lib/logScan";
 
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
 const USDC_DECIMALS = 6;
@@ -45,7 +46,7 @@ export function TreasuryOverview() {
           In the Safe <AddressLink address={SAFE} />
         </h2>
         {error ? (
-          <p className="text-sm text-destructive">Could not read the contracts: {error.message}</p>
+          <p className="text-sm text-destructive">Could not read the contracts: {shortReason(error)}</p>
         ) : safe.data === undefined ? (
           <Loading label="Reading the chain…" />
         ) : (

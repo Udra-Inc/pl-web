@@ -4,9 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { getAddress, type Address } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
-import { AddressLink } from "@/components/AddressLink";
-import { Cat } from "@/components/Cat";
-import { useToast } from "@/components/Toasts";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Cat } from "@tpl/ui/atoms/Cat";
+import { useToast } from "@tpl/ui/molecules/Toasts";
 import { CopyBox } from "@/components/payments/CopyBox";
 import { PasteBox } from "@/components/payments/PasteBox";
 import { PaymentRules } from "@/components/payments/PaymentRules";
@@ -22,6 +22,7 @@ import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { singlePayment } from "@/lib/payment";
 import { chainProblems } from "@/lib/proposalChecks";
+import { shortReason } from "@/lib/logScan";
 import {
   approvalPackage,
   approvalTypedData,
@@ -129,7 +130,7 @@ export function ApprovePanel({
       onApproved();
       progress.done("Your signature is in.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(shortReason(e));
       progress.fail("The approval was not saved.");
     } finally {
       setBusy(false);
@@ -153,7 +154,7 @@ export function ApprovePanel({
           <>
             <PaymentSummary calls={pkg.calls} />
             <PayoutNotes warnings={[...(checks.data?.problems ?? []), ...(checks.data?.warnings ?? [])]} />
-            {stored.error && <p className="text-destructive">Could not read the proposal: {stored.error.message}</p>}
+            {stored.error && <p className="text-destructive">Could not read the proposal: {shortReason(stored.error)}</p>}
             {allProblems.length > 0 && (
               <ul className="list-disc pl-5 text-destructive">
                 {allProblems.map((p) => (

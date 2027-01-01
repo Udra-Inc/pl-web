@@ -1,5 +1,5 @@
-import { AddressLink } from "@/components/AddressLink";
-import { Cat } from "@/components/Cat";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Cat } from "@tpl/ui/atoms/Cat";
 import { HUB_CHAIN, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { escrowAddress } from "@tpl/shared/generated";
 

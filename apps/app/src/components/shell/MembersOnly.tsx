@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Card } from "@/components/Card";
-import { Cat } from "@/components/Cat";
+import { Cat } from "@tpl/ui/atoms/Cat";
 import { useAccess } from "@/hooks/useMyRoles";
 
 /** Shows the page to wallets with a treasury role. Only the screen is held back: chain data is public anyway (W12). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { AddressLink } from "@/components/AddressLink";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Quiet } from "@/components/Card";
 import { usePayees } from "@/hooks/usePayees";
 import { isActive } from "@/lib/payees";

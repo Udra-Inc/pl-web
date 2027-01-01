@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { erc20Abi, formatUnits, parseEventLogs, type Hex, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { SENT, useToast } from "@/components/Toasts";
+import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { REGISTRY, SPOKE } from "@/hooks/useInvoice";
 import { readOnTheWay, useSpokeQuote } from "@/hooks/useSpokePayment";
 import { feeToSend, formatFee, spokeProblem, spokeWarnings, totalAmount, type SentPayment } from "@/lib/crossChain";

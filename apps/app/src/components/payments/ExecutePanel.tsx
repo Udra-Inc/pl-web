@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { parseEventLogs, type Hex, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { AddressLink } from "@/components/AddressLink";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Card } from "@/components/Card";
-import { SENT, useToast } from "@/components/Toasts";
+import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { PasteBox } from "@/components/payments/PasteBox";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
@@ -22,6 +22,7 @@ import { withGasMargin } from "@/lib/gas";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { headline } from "@/lib/rules";
 import { badSigners, chainProblems } from "@/lib/proposalChecks";
+import { shortReason } from "@/lib/logScan";
 import {
   checkProposalPackage,
   parseApprovalList,
@@ -173,7 +174,7 @@ export function ExecutePanel({
         payouts.length > 0 && queryClient.invalidateQueries({ queryKey: PAYOUTS_KEY }), // and it shows as sent to Base
       ]);
     } catch (e) {
-      setError(errorText(e));
+      setError(shortReason(e));
       progress.fail("Nothing was paid.");
     } finally {
       setBusy(false);

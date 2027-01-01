@@ -6,8 +6,8 @@ import { formatUnits } from "viem";
 import { useConnection, usePublicClient, useReadContract, useSignTypedData, useWriteContract } from "wagmi";
 import { BudgetStrip } from "@/components/BudgetStrip";
 import { Loading } from "@/components/Card";
-import { Cat } from "@/components/Cat";
-import { etherscanLink, SENT, useToast } from "@/components/Toasts";
+import { Cat } from "@tpl/ui/atoms/Cat";
+import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { CopyBox } from "@/components/payments/CopyBox";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { PaymentRules } from "@/components/payments/PaymentRules";
@@ -38,6 +38,7 @@ import {
   type ProposalPackage,
 } from "@/lib/proposal";
 import { TOKENS } from "@tpl/shared/tokens";
+import { shortReason } from "@/lib/logScan";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
@@ -150,7 +151,7 @@ export function ProposeForm() {
       clear(); // ready for the next payment, and the same one can't be sent twice by a second click
       void share(pkg);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(shortReason(e));
       progress.fail("The payment was not proposed.");
     } finally {
       setBusy(false);
@@ -167,7 +168,7 @@ export function ProposeForm() {
           {payees.isPending ? (
             <Loading label="Reading the approved payees…" />
           ) : payees.error ? (
-            <p className="text-destructive">Could not read the contracts: {payees.error.message}</p>
+            <p className="text-destructive">Could not read the contracts: {shortReason(payees.error)}</p>
           ) : (
             <fieldset disabled={busy} className="contents">
               <div className="amount-row">
@@ -212,7 +213,7 @@ export function ProposeForm() {
                 </p>
               )}
               {toBase && <PayoutNotes problems={checks.data?.problems} warnings={checks.data?.warnings} error={quote.error ?? checks.error} />}
-              {verdict.error && <p className="text-destructive">Could not ask the engine: {verdict.error.message}</p>}
+              {verdict.error && <p className="text-destructive">Could not ask the engine: {shortReason(verdict.error)}</p>}
               <div className="mt-auto flex flex-wrap gap-3">
                 <button
                   className="btn btn-main"

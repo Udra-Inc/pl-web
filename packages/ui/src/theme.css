@@ -3,6 +3,9 @@
  * match without edits; `success`, `warning` and the `-soft` tints are ours. Plain CSS on top of Tailwind, no packages.
  */
 
+/* Tailwind only looks for class names inside each app by itself: this folder has some too. */
+@source ".";
+
 /* Sora, SIL Open Font License (public/fonts/sora-OFL.txt): served by each app itself, so no page asks Google for it. */
 @font-face {
   font-family: Sora;
@@ -67,6 +70,7 @@
     color: var(--foreground);
     font-family: Sora, system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
+    overflow-wrap: break-word; /* an address or an error never runs out of its column */
   }
   option,
   optgroup {

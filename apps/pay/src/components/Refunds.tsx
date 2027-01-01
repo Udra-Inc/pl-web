@@ -1,7 +1,7 @@
 "use client";
 
 import { useConnection } from "wagmi";
-import { Cat } from "@/components/Cat";
+import { Cat } from "@tpl/ui/atoms/Cat";
 import { ClaimRefund } from "@/components/ClaimRefund";
 import { ConnectButton } from "@/components/ConnectButton";
 import { useMyRefunds } from "@/hooks/useMyRefunds";

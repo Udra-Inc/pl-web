@@ -4,7 +4,7 @@ import { SECURITY_HEADERS } from "../../packages/shared/src/securityHeaders";
 
 /** The pay app (D66): same security headers as the internal app; nothing else shared but `@tpl/shared`. */
 const nextConfig: NextConfig = {
-  transpilePackages: ["@tpl/shared"],
+  transpilePackages: ["@tpl/shared", "@tpl/ui"],
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];

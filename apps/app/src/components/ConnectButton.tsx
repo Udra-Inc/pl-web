@@ -6,6 +6,7 @@ import { useConnect, useConnection, useSwitchChain } from "wagmi";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortAddress } from "@tpl/shared/format";
 import { E2E_WALLET, reownProjectId } from "@/lib/wagmi";
+import { shortReason } from "@/lib/logScan";
 
 const noSubscription = () => () => {};
 
@@ -71,7 +72,7 @@ function WalletButton() {
       <button className="btn-quiet" onClick={() => open({ view: "Account" })}>
         {shortAddress(address)}
       </button>
-      {switchChain.error && <span className="text-destructive">{switchChain.error.message}</span>}
+      {switchChain.error && <span className="text-destructive">{shortReason(switchChain.error)}</span>}
     </div>
   );
 }

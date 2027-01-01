@@ -1,6 +1,5 @@
 /**
- * The calico (D89): the head is the logo, the paw stands for one approver's signature, and the cat lying on a panel
- * opens its eyes when something needs a person. Drawings only: screen readers get the words next to them.
+ * The calico (D89): the head is the logo, and the cat lying on a panel opens its eyes when something needs a person. Drawings only: screen readers get the words next to them.
  */
 
 const CREAM = "#fff3e2";
@@ -56,30 +55,5 @@ export function Cat({ awake = false }: { awake?: boolean }) {
         <path d="M176 110 Q176 99 188 99 Q200 99 200 110 Z" />
       </g>
     </svg>
-  );
-}
-
-function Paw({ signed }: { signed: boolean }) {
-  return (
-    <svg viewBox="0 0 100 100" aria-hidden="true" className={`size-10 ${signed ? "text-primary" : "text-muted-foreground"}`}>
-      <g fill={signed ? "currentColor" : "none"} stroke="currentColor" strokeWidth={signed ? 0 : 4.5}>
-        <path d="M50 50 C66 50 80 66 78 80 C76 92 62 90 50 88 C38 90 24 92 22 80 C20 66 34 50 50 50 Z" />
-        <ellipse cx="17" cy="47" rx="9.5" ry="13" transform="rotate(-24 17 47)" />
-        <ellipse cx="37" cy="26" rx="10" ry="14.5" transform="rotate(-8 37 26)" />
-        <ellipse cx="63" cy="26" rx="10" ry="14.5" transform="rotate(8 63 26)" />
-        <ellipse cx="83" cy="47" rx="9.5" ry="13" transform="rotate(24 83 47)" />
-      </g>
-    </svg>
-  );
-}
-
-/** One paw per approver needed, filled once signed. */
-export function Paws({ signed, needed }: { signed: number; needed: number }) {
-  return (
-    <div role="img" aria-label={`${signed} of ${needed} approvers signed`} className="flex flex-wrap gap-2">
-      {Array.from({ length: needed }, (_, i) => (
-        <Paw key={i} signed={i < signed} />
-      ))}
-    </div>
   );
 }

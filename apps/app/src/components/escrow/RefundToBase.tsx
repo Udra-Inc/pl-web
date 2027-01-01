@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatUnits, parseEventLogs, type Hex } from "viem";
 import { useConnection, usePublicClient, useReadContract, useWriteContract } from "wagmi";
 import { ESCROW } from "@/hooks/useInvoices";
-import { SENT, useToast } from "@/components/Toasts";
+import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { withGasMargin } from "@/lib/gas";
 import { shortReason } from "@/lib/logScan";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
