@@ -7,9 +7,10 @@ import { ESCROW } from "@/hooks/useInvoice";
 import { HUB_SELECTOR } from "@/lib/hub";
 import { canClaim } from "@/lib/refunds";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
-import { formatToken } from "@tpl/shared/format";
 import type { Entry } from "@tpl/shared/invoices";
-import { tokenByAddress } from "@tpl/shared/tokens";
+import { formatMoney } from "@tpl/shared/tokens";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 
 /** "Claim N USDC back" for the connected payer's own rejected payment (`Escrow.claimRefund`, W10). Nothing otherwise. */
 export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () => void }) {
@@ -21,8 +22,7 @@ export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () 
   const [error, setError] = useState<string | null>(null);
 
   if (!canClaim(entry, address, HUB_SELECTOR)) return null;
-  const token = tokenByAddress(entry.token);
-  const amount = token ? `${formatToken(entry.amount, token.decimals)} ${token.symbol}` : `${entry.amount} units`;
+  const amount = formatMoney(entry.amount, entry.token);
 
   async function claim() {
     if (!client) return;
@@ -46,12 +46,12 @@ export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () 
   }
 
   return (
-    <span className="inline-grid gap-1">
-      <button className="btn" aria-busy={busy} disabled={busy || chainId !== HUB_CHAIN_ID} onClick={claim}>
+    <div className="inline-grid gap-1">
+      <Button busy={busy} disabled={chainId !== HUB_CHAIN_ID} onClick={claim}>
         {busy ? "Waiting for your wallet…" : `Claim ${amount} back`}
-      </button>
-      {chainId !== HUB_CHAIN_ID && <span className="text-xs text-destructive">Switch your wallet to the invoice&apos;s chain.</span>}
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </span>
+      </Button>
+      {chainId !== HUB_CHAIN_ID && <ErrorText className="text-xs">Switch your wallet to the invoice&apos;s chain.</ErrorText>}
+      <ErrorText className="text-xs">{error}</ErrorText>
+    </div>
   );
 }

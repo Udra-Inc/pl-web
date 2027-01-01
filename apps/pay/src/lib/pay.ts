@@ -2,9 +2,9 @@ import { formatUnits, parseEventLogs, zeroAddress, type Address, type Log } from
 import { parseAmount } from "@tpl/shared/amount";
 import { shortAddress } from "@tpl/shared/format";
 import { escrowAbi } from "@tpl/shared/generated";
-import { reasonText, type Entry, type Invoice } from "@tpl/shared/invoices";
+import { type Entry, type Invoice, reasonText } from "@tpl/shared/invoices";
 import { chainName, HUB_SELECTOR, SPOKE_SELECTOR } from "@tpl/shared/policy";
-import { spokeToken, tokenByAddress, type Token } from "@tpl/shared/tokens";
+import { spokeToken, type Token, tokenByAddress } from "@tpl/shared/tokens";
 
 /**
  * The pay page's rules (W8), pure so they are tested without a wallet. The Escrow never rejects a payment outright
@@ -55,7 +55,12 @@ export type Payer = {
 
 /** The amount the payer typed, in token units, or why it can't be paid (first problem only). Amounts in messages are
  * exact (formatUnits), never rounded: "you hold only 50" must not hide a missing 0.000001. */
-export function checkPayment(invoice: Invoice, token: Token, payer: Payer, amountText: string): { ok: true; amount: bigint } | { ok: false; error: string } {
+export function checkPayment(
+  invoice: Invoice,
+  token: Token,
+  payer: Payer,
+  amountText: string,
+): { ok: true; amount: bigint } | { ok: false; error: string } {
   if (!payer.account) return { ok: false, error: "Connect a wallet to pay." };
   if (!payer.onPayChain) return { ok: false, error: `Switch your wallet to ${chainName(invoice.payerChain)}.` };
   if (invoice.payer !== zeroAddress && invoice.payer.toLowerCase() !== payer.account.toLowerCase()) {
@@ -71,7 +76,10 @@ export function checkPayment(invoice: Invoice, token: Token, payer: Payer, amoun
   const parsed = parseAmount(amountText, token.decimals);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   if (parsed.value > left) {
-    return { ok: false, error: `At most ${formatUnits(left, token.decimals)} ${token.symbol}: that is what is left to pay${sent > 0n ? " after what is on its way" : ""}.` };
+    return {
+      ok: false,
+      error: `At most ${formatUnits(left, token.decimals)} ${token.symbol}: that is what is left to pay${sent > 0n ? " after what is on its way" : ""}.`,
+    };
   }
   if (payer.balance !== undefined && payer.balance < parsed.value) {
     return { ok: false, error: `Your wallet holds only ${formatUnits(payer.balance, token.decimals)} ${token.symbol}.` };

@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import type { Address } from "viem";
 import { useBlock, useReadContract, useReadContracts } from "wagmi";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
-import { ENTRY_LIMIT, newestIds, type Entry } from "@tpl/shared/invoices";
+import { type Entry, ENTRY_LIMIT, newestIds } from "@tpl/shared/invoices";
 import { ESCROW, REGISTRY } from "@/hooks/useInvoices";
 import { api, OPEN_DECISIONS_KEY } from "@/lib/api";
 

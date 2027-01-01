@@ -4,8 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { parseEventLogs, type Hex, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
-import { Card } from "@/components/Card";
 import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { PasteBox } from "@/components/payments/PasteBox";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
@@ -22,7 +20,6 @@ import { withGasMargin } from "@/lib/gas";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { headline } from "@/lib/rules";
 import { badSigners, chainProblems } from "@/lib/proposalChecks";
-import { shortReason } from "@/lib/logScan";
 import {
   checkProposalPackage,
   parseApprovalList,
@@ -32,6 +29,16 @@ import {
   type ProposalPackage,
   type SignedApproval,
 } from "@/lib/proposal";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
+import { TextArea } from "@tpl/ui/atoms/Input";
+import { Result } from "@tpl/ui/atoms/Result";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { ErrorList } from "@tpl/ui/molecules/ErrorList";
+import { Field } from "@tpl/ui/molecules/Field";
+import { Card } from "@tpl/ui/molecules/Section";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID], adapter: ccipAdapterAddress[HUB_CHAIN_ID] };
@@ -205,78 +212,49 @@ export function ExecutePanel({
             )}
           </p>
         )}
-        {problems.length > 0 && (
-          <ul className="list-disc pl-5 text-destructive">
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        )}
+        <ErrorList problems={problems} />
         {(pkg || problems.length > 0) && (
           <div className="flex flex-wrap gap-3">
-            <button
-              className="btn"
-              aria-busy={busy}
-              disabled={!pkg || problems.length > 0 || !enough || busy || checking || !payoutReady}
-              onClick={execute}
-            >
+            <Button busy={busy} disabled={!pkg || problems.length > 0 || !enough || checking || !payoutReady} onClick={execute}>
               {busy ? "Executing…" : checking ? "Checking…" : "Execute payment"}
-            </button>
-            <button className="btn-quiet" disabled={busy} onClick={clear}>
+            </Button>
+            <Button kind="quiet" disabled={busy} onClick={clear}>
               Clear
-            </button>
+            </Button>
           </div>
         )}
         {executed && (
-          <div className="result-ok" data-testid="executed">
+          <Result data-testid="executed">
             <p>Payment executed.</p>
             <PaymentSummary calls={executed} />
-            {sentToBase.map(
-              (messageId) =>
-                ccipMessage(messageId) && (
-                  <a key={messageId} className="link" href={ccipMessage(messageId)} target="_blank" rel="noreferrer">
-                    Follow on CCIP
-                  </a>
-                ),
-            )}
-          </div>
+            {sentToBase.map((messageId) => (
+              <ExternalLink key={messageId} href={ccipMessage(messageId)}>
+                Follow on CCIP
+              </ExternalLink>
+            ))}
+          </Result>
         )}
         {txHash &&
           (explorerTx(txHash) ? (
-            <a className="link" href={explorerTx(txHash)} target="_blank" rel="noreferrer">
-              Transaction {shortAddress(txHash)} on Etherscan
-            </a>
+            <ExternalLink href={explorerTx(txHash)}>Transaction {shortAddress(txHash)} on Etherscan</ExternalLink>
           ) : (
             <p>Transaction {shortAddress(txHash)}</p>
           ))}
-        {error && <p className="text-destructive">{error}</p>}
+        <ErrorText>{error}</ErrorText>
         <PasteBox>
-          <label className="grid gap-1">
-            <span className="text-muted-foreground">
-              {api ? "Proposal package (filled by Review under Open proposals, or pasted)" : "Paste the proposal package"}
-            </span>
-            <textarea
-              className="field font-mono text-xs"
-              rows={4}
-              disabled={busy}
-              value={proposalText}
-              onChange={(e) => edit(setProposalText, e.target.value)}
-            />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-muted-foreground">
-              {api
+          <Field tight label={api ? "Proposal package (filled by Review under Open proposals, or pasted)" : "Paste the proposal package"}>
+            <TextArea rows={4} disabled={busy} value={proposalText} onChange={(e) => edit(setProposalText, e.target.value)} />
+          </Field>
+          <Field
+            tight
+            label={
+              api
                 ? "Approval packages (filled with the saved approvals, or pasted; a blank line between them)"
-                : "Paste the approval packages (separate them with a blank line)"}
-            </span>
-            <textarea
-              className="field font-mono text-xs"
-              rows={6}
-              disabled={busy}
-              value={approvalsText}
-              onChange={(e) => edit(setApprovalsText, e.target.value)}
-            />
-          </label>
+                : "Paste the approval packages (separate them with a blank line)"
+            }
+          >
+            <TextArea rows={6} disabled={busy} value={approvalsText} onChange={(e) => edit(setApprovalsText, e.target.value)} />
+          </Field>
         </PasteBox>
       </div>
     </Card>

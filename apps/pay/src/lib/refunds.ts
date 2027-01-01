@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { reasonText, type Entry } from "@tpl/shared/invoices";
+import { type Entry, reasonText } from "@tpl/shared/invoices";
 import { chainName } from "@tpl/shared/policy";
 
 /**
@@ -13,11 +13,7 @@ const REJECTED = 4;
 const REFUNDED = 6;
 
 export type RefundStatus =
-  | { kind: "claimable" }
-  | { kind: "frozen" }
-  | { kind: "cross-chain"; chain: string }
-  | { kind: "refunded" }
-  | { kind: "not-refundable" };
+  { kind: "claimable" } | { kind: "frozen" } | { kind: "cross-chain"; chain: string } | { kind: "refunded" } | { kind: "not-refundable" };
 
 /** What the connected payer can do about one of their payments. */
 export function refundStatus(entry: Entry, hubSelector: bigint): RefundStatus {

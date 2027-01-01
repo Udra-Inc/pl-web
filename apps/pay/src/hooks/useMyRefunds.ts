@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import type { Address } from "viem";
 import { useReadContract, useReadContracts } from "wagmi";
 import { REFRESH_MS } from "@tpl/shared/contracts";
-import { ENTRY_LIMIT, newestIds, type Entry } from "@tpl/shared/invoices";
+import { type Entry, ENTRY_LIMIT, newestIds } from "@tpl/shared/invoices";
 import { ESCROW } from "@/hooks/useInvoice";
 import { myRefunds } from "@/lib/refunds";
 

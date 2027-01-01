@@ -4,10 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { getAddress, type Address } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
-import { Cat } from "@tpl/ui/atoms/Cat";
 import { useToast } from "@tpl/ui/molecules/Toasts";
-import { CopyBox } from "@/components/payments/CopyBox";
 import { PasteBox } from "@/components/payments/PasteBox";
 import { PaymentRules } from "@/components/payments/PaymentRules";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
@@ -22,7 +19,6 @@ import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { payoutsIn, routeProblem } from "@/lib/payouts";
 import { singlePayment } from "@/lib/payment";
 import { chainProblems } from "@/lib/proposalChecks";
-import { shortReason } from "@/lib/logScan";
 import {
   approvalPackage,
   approvalTypedData,
@@ -33,6 +29,17 @@ import {
   type Approval,
   type ProposalPackage,
 } from "@/lib/proposal";
+import { shortReason } from "@tpl/shared/errors";
+import { Amount } from "@tpl/ui/atoms/Amount";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { TextArea } from "@tpl/ui/atoms/Input";
+import { Result } from "@tpl/ui/atoms/Result";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { CopyBox } from "@tpl/ui/molecules/CopyBox";
+import { ErrorList } from "@tpl/ui/molecules/ErrorList";
+import { Field } from "@tpl/ui/molecules/Field";
+import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const NO_ROLE = `0x${"0".repeat(64)}` as const;
@@ -140,35 +147,23 @@ export function ApprovePanel({
   const payment = pkg ? singlePayment(pkg.calls) : undefined;
   const known = text === initialProposal ? signers : undefined;
   return (
-    <section className="split with-cat">
-      <Cat awake={allProblems.length > 0} />
-      <div className="half text-sm">
+    <SplitPanel awake={allProblems.length > 0}>
+      <Half className="text-sm">
         <h2 className="text-base text-muted-foreground">Review payment</h2>
-        {payment && (
-          <p className="flex flex-wrap items-baseline gap-x-4" aria-hidden="true">
-            <strong className="amount">{payment.amount}</strong>
-            <span className="text-2xl font-medium text-muted-foreground">{payment.symbol}</span>
-          </p>
-        )}
+        {payment && <Amount aria-hidden="true" value={payment.amount} unit={payment.symbol} />}
         {pkg && (
           <>
             <PaymentSummary calls={pkg.calls} />
             <PayoutNotes warnings={[...(checks.data?.problems ?? []), ...(checks.data?.warnings ?? [])]} />
-            {stored.error && <p className="text-destructive">Could not read the proposal: {shortReason(stored.error)}</p>}
-            {allProblems.length > 0 && (
-              <ul className="list-disc pl-5 text-destructive">
-                {allProblems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            )}
+            {stored.error && <ErrorText>Could not read the proposal: {shortReason(stored.error)}</ErrorText>}
+            <ErrorList problems={allProblems} />
             {!address && <p>Connect an APPROVER wallet to sign.</p>}
           </>
         )}
         {!pkg && !saved && <p className="text-muted-foreground">Choose Review on a payment under Open proposals.</p>}
-        {parseError && <p className="text-destructive">{parseError}</p>}
-        {saved && <p className="result-ok">{saved}</p>}
-        {error && <p className="text-destructive">{error}</p>}
+        <ErrorText>{parseError}</ErrorText>
+        {saved && <Result>{saved}</Result>}
+        <ErrorText>{error}</ErrorText>
         {approvalJson &&
           (api && !error ? (
             <details>
@@ -181,11 +176,12 @@ export function ApprovePanel({
         <div className="mt-auto grid gap-5">
           {pkg && (
             <div className="flex flex-wrap gap-3">
-              <button className="btn btn-main" aria-busy={busy} disabled={!canSign || busy} onClick={approve}>
+              <Button kind="main" busy={busy} disabled={!canSign} onClick={approve}>
                 {busy ? "Waiting for your wallet…" : "I checked it: sign"}
-              </button>
-              <button
-                className="btn-quiet px-5"
+              </Button>
+              <Button
+                kind="quiet"
+                className="px-5"
                 disabled={busy}
                 onClick={() => {
                   setText("");
@@ -194,14 +190,12 @@ export function ApprovePanel({
                 }}
               >
                 Clear
-              </button>
+              </Button>
             </div>
           )}
           <PasteBox>
-            <label className="grid gap-1">
-              <span className="text-muted-foreground">Proposal package</span>
-              <textarea
-                className="field font-mono text-xs"
+            <Field tight label="Proposal package">
+              <TextArea
                 rows={6}
                 disabled={busy}
                 value={text}
@@ -212,11 +206,11 @@ export function ApprovePanel({
                   setError(null);
                 }}
               />
-            </label>
+            </Field>
           </PasteBox>
         </div>
-      </div>
-      <div className="half">
+      </Half>
+      <Half>
         <PaymentRules
           calls={pkg?.calls}
           role={pkg?.proposal.role ?? NO_ROLE}
@@ -235,7 +229,7 @@ export function ApprovePanel({
             ))}
           </p>
         )}
-      </div>
-    </section>
+      </Half>
+    </SplitPanel>
   );
 }

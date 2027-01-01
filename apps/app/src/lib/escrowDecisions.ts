@@ -1,5 +1,5 @@
 import { getAddress, isAddress, isHex, recoverTypedDataAddress, stringToHex, zeroAddress, zeroHash, type Address, type Hex } from "viem";
-import { ENTRY_STATES, reasonText, type Entry } from "@tpl/shared/invoices";
+import { type Entry, ENTRY_STATES, reasonText } from "@tpl/shared/invoices";
 import { HUB_SELECTOR } from "@tpl/shared/policy";
 import { assignDetail, DECISION_ACTIONS, decisionTypedData, type Decision, type DecisionAction } from "./decision";
 
@@ -153,7 +153,8 @@ export type MakerContext = {
 export function makerProblems(pkg: DecisionPackage, context: MakerContext): string[] {
   const { decision } = pkg.signed;
   const problems: string[] = [];
-  if (pkg.chainId !== context.chainId || getAddress(pkg.escrow) !== getAddress(context.escrow)) problems.push("The decision is for another escrow or chain.");
+  if (pkg.chainId !== context.chainId || getAddress(pkg.escrow) !== getAddress(context.escrow))
+    problems.push("The decision is for another escrow or chain.");
   if (decision.entryId !== context.entry.id) problems.push("The decision is for another payment.");
   const detail = detailProblem(decision, pkg.assignment);
   if (detail) problems.push(detail);

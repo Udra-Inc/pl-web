@@ -1,3 +1,4 @@
+import { shortReason } from "@tpl/shared/errors";
 import { blockRanges, LOG_RANGE_BLOCKS } from "./logs";
 
 /**
@@ -26,17 +27,6 @@ export function nextCache<T extends ChainLog>(previous: ScanCache<T> | null, fre
   const deep = latest - REORG_DEPTH;
   const safeTo = deep > from - 1n ? deep : from - 1n;
   return { safeTo, logs: [...(previous?.logs ?? []), ...fresh.filter((log) => log.blockNumber <= safeTo)] };
-}
-
-/**
- * What went wrong in one line, without any URL (an RPC URL can carry its API key). viem's full message also lists the
- * request it sent, thousands of characters long. "…for the following reason:" keeps the line after it: that is the reason.
- */
-export function shortReason(e: unknown): string {
-  const raw = e && typeof e === "object" && "shortMessage" in e && typeof e.shortMessage === "string" ? e.shortMessage : e instanceof Error ? e.message : String(e);
-  const [first = "", ...rest] = raw.split("\n").map((line) => line.trim());
-  const reason = first.endsWith(":") ? `${first} ${rest.find((line) => line !== "") ?? ""}` : first;
-  return reason.replace(/https?:\/\/\S+/g, "[rpc]").trim() || "unknown error";
 }
 
 export class ScanError extends Error {
@@ -115,7 +105,11 @@ function decode(value: unknown): unknown {
   return value;
 }
 
-export function loadCache<T extends ChainLog>(storage: Pick<Storage, "getItem"> | undefined, key: string, isLog: (x: unknown) => x is T): ScanCache<T> | null {
+export function loadCache<T extends ChainLog>(
+  storage: Pick<Storage, "getItem"> | undefined,
+  key: string,
+  isLog: (x: unknown) => x is T,
+): ScanCache<T> | null {
   try {
     const raw = storage?.getItem(key);
     if (!raw) return null;

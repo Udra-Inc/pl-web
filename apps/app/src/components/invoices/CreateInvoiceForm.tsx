@@ -4,10 +4,8 @@ import { useState, type ChangeEvent } from "react";
 import { zeroHash, type Hex } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
 import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
-import { Cat } from "@tpl/ui/atoms/Cat";
 import { REGISTRY } from "@/hooks/useInvoices";
 import { api, documentType, uploadInvoiceDocument } from "@/lib/api";
-import { shortReason } from "@/lib/logScan";
 import {
   buildInvoiceInit,
   createdInvoiceId,
@@ -21,6 +19,15 @@ import {
 } from "@/lib/invoices";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { CHAIN_SELECTORS } from "@tpl/shared/policy";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Input, Select } from "@tpl/ui/atoms/Input";
+import { Result } from "@tpl/ui/atoms/Result";
+import { AmountField } from "@tpl/ui/molecules/AmountField";
+import { CopyLine } from "@tpl/ui/molecules/CopyBox";
+import { Field } from "@tpl/ui/molecules/Field";
+import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 const DEFAULT_DUE_DAYS = 30;
 const HUB_SELECTOR = Object.keys(CHAIN_SELECTORS).find((s) => CHAIN_SELECTORS[s] === "Sepolia") ?? "";
@@ -28,7 +35,6 @@ const USDC_INDEX = Math.max(
   0,
   INVOICE_TOKENS.findIndex((t) => t.symbol === "USDC"),
 );
-const input = "field";
 const EMPTY: InvoiceForm = {
   payer: "",
   payerChain: HUB_SELECTOR,
@@ -142,92 +148,71 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
 
   return (
     <fieldset disabled={busy} className="contents">
-      <section className="split with-cat">
-        <Cat />
-        <div className="half text-sm">
+      <SplitPanel>
+        <Half className="text-sm">
           <h2 className="text-base text-muted-foreground">Create an invoice</h2>
-          <div className="amount-row">
-            <input
-              className="field-amount"
-              aria-label="Amount"
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(e) => set({ amount: e.target.value })}
-              placeholder="0"
-            />
-            <select className="field-unit" aria-label="Token" value={form.tokenIndex} onChange={(e) => set({ tokenIndex: Number(e.target.value) })}>
-              {INVOICE_TOKENS.map((t, i) => (
-                <option key={t.symbol} value={i}>
-                  {t.symbol}
-                </option>
-              ))}
-            </select>
-          </div>
-          {built && !built.ok && form.amount !== "" && <p className="text-destructive">{built.error}</p>}
-          <label className="grid gap-2">
-            <span className="text-muted-foreground">Bill to</span>
-            <input
-              className={input}
-              value={form.payer}
-              onChange={(e) => set({ payer: e.target.value })}
-              placeholder="0x… (blank: any approved payee)"
-            />
-          </label>
+          <AmountField
+            amount={form.amount}
+            onAmount={(amount) => set({ amount })}
+            token={INVOICE_TOKENS[form.tokenIndex]!.symbol}
+            tokens={INVOICE_TOKENS}
+            onToken={(symbol) => set({ tokenIndex: INVOICE_TOKENS.findIndex((t) => t.symbol === symbol) })}
+          />
+          {built && !built.ok && form.amount !== "" && <ErrorText>{built.error}</ErrorText>}
+          <Field label="Bill to">
+            <Input value={form.payer} onChange={(e) => set({ payer: e.target.value })} placeholder="0x… (blank: any approved payee)" />
+          </Field>
           <div className="mt-auto flex flex-wrap gap-3">
-            <button className="btn btn-main" aria-busy={busy} disabled={!built?.ok || busy || (doc !== null && "error" in doc)} onClick={create}>
+            <Button kind="main" busy={busy} disabled={!built?.ok || (doc !== null && "error" in doc)} onClick={create}>
               {busy ? "Waiting for your wallet…" : "Create invoice"}
-            </button>
-            <button className="btn-quiet px-5" disabled={busy || (!changed && !error)} onClick={clear}>
+            </Button>
+            <Button kind="quiet" className="px-5" disabled={busy || (!changed && !error)} onClick={clear}>
               Clear
-            </button>
+            </Button>
           </div>
-          {error && <p className="text-destructive">{error}</p>}
-          {created && <p className="result-ok">Invoice #{created.id.toString()} created.</p>}
+          <ErrorText>{error}</ErrorText>
+          {created && <Result>Invoice #{created.id.toString()} created.</Result>}
           {created?.doc && "bytes" in created.doc && !api && (
             <p className="text-muted-foreground">No document service is configured: send the file to the payer yourself.</p>
           )}
           {upload.state === "uploading" && <p className="text-muted-foreground">Saving the document…</p>}
           {upload.state === "failed" && created && (
             <div className="grid gap-2">
-              <p className="text-destructive">The invoice exists, but its document wasn&apos;t saved: {upload.error}</p>
-              <button className="btn-quiet" onClick={() => saveDocument(created.id, created.doc)}>
+              <ErrorText>The invoice exists, but its document wasn&apos;t saved: {upload.error}</ErrorText>
+              <Button kind="quiet" onClick={() => saveDocument(created.id, created.doc)}>
                 Retry saving the document
-              </button>
+              </Button>
             </div>
           )}
           {created && PAY_URL && upload.state !== "uploading" && (
             <PayLink link={payLink(PAY_URL, created.id, upload.state === "done" ? upload.token : undefined)} withDocument={upload.state === "done"} />
           )}
-        </div>
-        <div className="half text-sm">
+        </Half>
+        <Half className="text-sm">
           <p className="text-2xl leading-snug font-semibold lg:pt-6">The customer pays into escrow</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2">
-              <span className="text-muted-foreground">Due, end of day UTC</span>
-              <input
-                className={input}
+            <Field label="Due, end of day UTC">
+              <Input
                 type="date"
                 min={now === undefined ? undefined : dateInputValue(now, 0)} // today in UTC by the chain's clock: earlier days can't be picked
                 value={dueDate}
                 onChange={(e) => set({ dueDate: e.target.value })}
               />
-            </label>
-            <label className="grid gap-2">
-              <span className="text-muted-foreground">They pay from</span>
-              <select className={input} value={form.payerChain} onChange={(e) => set({ payerChain: e.target.value })}>
+            </Field>
+            <Field label="They pay from">
+              <Select value={form.payerChain} onChange={(e) => set({ payerChain: e.target.value })}>
                 {Object.entries(CHAIN_SELECTORS).map(([selector, name]) => (
                   <option key={selector} value={selector}>
                     {name}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
           </div>
-          <label className="grid gap-2">
-            <span className="text-muted-foreground">Document, optional</span>
-            <input
+          <Field label="Document, optional">
+            <Input
               key={fileKey}
-              className="field file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-primary"
+              className="file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-primary"
               type="file"
               accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               aria-describedby="document-hint"
@@ -236,13 +221,13 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
             <span id="document-hint" className="text-xs text-muted-foreground">
               PDF, PNG or JPEG, up to {MAX_DOC_BYTES / 1024 / 1024} MB
             </span>
-          </label>
+          </Field>
           {doc && "hash" in doc && (
             <p className="text-xs break-all text-muted-foreground">
               {doc.name}: {doc.hash}
             </p>
           )}
-          {doc && "error" in doc && <p className="text-destructive">{doc.error}</p>}
+          {doc && "error" in doc && <ErrorText>{doc.error}</ErrorText>}
           <label className="flex items-start gap-3 leading-relaxed">
             <input
               className="mt-0.5 size-5 shrink-0 accent-primary"
@@ -255,28 +240,18 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
           <p className="mt-auto text-xs leading-relaxed text-muted-foreground">
             Only the document&apos;s fingerprint goes on-chain. The file stays private.
           </p>
-        </div>
-      </section>
+        </Half>
+      </SplitPanel>
     </fieldset>
   );
 }
 
 /** The link to send the payer, with a copy button. With a document, the link is also the key to the file. */
 function PayLink({ link, withDocument }: { link: string; withDocument: boolean }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    await navigator.clipboard.writeText(link);
-    setCopied(true);
-  }
   return (
     <div className="grid gap-1">
       <span className="text-muted-foreground">Pay link for the payer</span>
-      <div className="flex gap-2">
-        <input className={`${input} flex-1 font-mono text-xs`} readOnly value={link} aria-label="Pay link" onFocus={(e) => e.target.select()} />
-        <button className="btn-quiet" onClick={copy}>
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
+      <CopyLine label="Pay link" text={link} />
       {withDocument && <p className="text-xs text-muted-foreground">Anyone with this link can open the document: send it to the payer only.</p>}
     </div>
   );

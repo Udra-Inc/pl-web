@@ -3,28 +3,22 @@
 import { useState } from "react";
 import { zeroAddress, zeroHash, type Address } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { Quiet } from "@/components/Card";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { REGISTRY } from "@/hooks/useInvoices";
 import { canCancel, entriesByInvoice, entryStateName, INVOICE_LIMIT, invoiceLabel, reasonText, type Entry, type Invoice } from "@/lib/invoices";
-import { shortReason } from "@/lib/logScan";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
-import { formatToken, shortAddress } from "@tpl/shared/format";
+import { formatDay, shortAddress } from "@tpl/shared/format";
 import { chainName } from "@tpl/shared/policy";
-import { tokenByAddress } from "@tpl/shared/tokens";
+import { formatMoney } from "@tpl/shared/tokens";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Tag, type Tone } from "@tpl/ui/atoms/Tag";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Quiet } from "@tpl/ui/molecules/Section";
 
-function money(amount: bigint, token: Address): string {
-  const t = tokenByAddress(token);
-  return t ? `${formatToken(amount, t.decimals)} ${t.symbol}` : `${amount} units of ${shortAddress(token)}`;
-}
-
-/** Colour for the labels that need one; the rest stay grey. */
-const LABEL_TAG: Record<string, string> = { Paid: "tag-ok", Overdue: "tag-warn" };
-
-function day(seconds: bigint): string {
-  return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
-}
+/** The labels that need a colour; the rest stay grey. */
+const LABEL_TONE: Record<string, Tone> = { Paid: "ok", Overdue: "warn" };
 
 /**
  * The newest invoices with the money paid against each (W7): every escrow entry, its payer, amount and state
@@ -110,36 +104,38 @@ function InvoiceRow({
   }
 
   const payer =
-    invoice.payer === zeroAddress
-      ? `any active payee on ${chainName(invoice.payerChain)}`
-      : (
-          <>
-            <AddressLink address={invoice.payer} chain={invoice.payerChain} /> on {chainName(invoice.payerChain)}
-          </>
-        );
+    invoice.payer === zeroAddress ? (
+      `any active payee on ${chainName(invoice.payerChain)}`
+    ) : (
+      <>
+        <AddressLink address={invoice.payer} chain={invoice.payerChain} /> on {chainName(invoice.payerChain)}
+      </>
+    );
 
   const label = invoiceLabel(invoice, now);
   return (
     <li className="grid gap-3 border-t border-border py-4 text-sm" data-testid={`invoice-${invoice.id}`}>
       <div className="grid grid-cols-2 items-center gap-x-4 gap-y-1 md:grid-cols-[3rem_1.2fr_1.6fr_1fr_1.2fr_9rem]">
         <span className="text-muted-foreground">#{invoice.id.toString()}</span>
-        <strong className="font-semibold">{money(invoice.amount, invoice.token)}</strong>
+        <strong className="font-semibold">{formatMoney(invoice.amount, invoice.token)}</strong>
         <span title={invoice.payer}>{payer}</span>
-        <span className="text-muted-foreground">Due {day(invoice.dueDate)}</span>
-        <span className={`tag ${LABEL_TAG[label] ?? ""}`}>{label}</span>
+        <span className="text-muted-foreground">Due {formatDay(invoice.dueDate)}</span>
+        <Tag tone={LABEL_TONE[label]}>{label}</Tag>
         <span className="md:justify-self-end">
           {canCancel(invoice, account) && (
-            <button className="btn-quiet" aria-busy={busy} disabled={busy} onClick={cancel}>
+            <Button kind="quiet" busy={busy} onClick={cancel}>
               {busy ? "Waiting…" : "Cancel invoice"}
-            </button>
+            </Button>
           )}
         </span>
       </div>
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground md:pl-16">
         <span>
-          {money(invoice.paid, invoice.token)} of {money(invoice.amount, invoice.token)} received
+          {formatMoney(invoice.paid, invoice.token)} of {formatMoney(invoice.amount, invoice.token)} received
         </span>
-        <span title={invoice.issuer}>issued by <AddressLink address={invoice.issuer} /></span>
+        <span title={invoice.issuer}>
+          issued by <AddressLink address={invoice.issuer} />
+        </span>
         {invoice.needsVerdict && <span>a clearer checks each payment first</span>}
         <span title={invoice.docHash === zeroHash ? undefined : invoice.docHash}>
           {invoice.docHash === zeroHash ? "no document" : `document ${shortAddress(invoice.docHash)}`}
@@ -164,7 +160,7 @@ function InvoiceRow({
                     <AddressLink address={entry.payer} chain={entry.sourceChain} />
                     {entry.sourceChain !== invoice.payerChain && ` (${chainName(entry.sourceChain)})`}
                   </td>
-                  <td>{money(entry.amount, entry.token)}</td>
+                  <td>{formatMoney(entry.amount, entry.token)}</td>
                   <td>
                     {entryStateName(entry.state)}
                     {reasonText(entry.reason) && `: ${reasonText(entry.reason)}`}
@@ -176,7 +172,7 @@ function InvoiceRow({
           </table>
         </div>
       )}
-      {error && <p className="text-destructive">{error}</p>}
+      <ErrorText>{error}</ErrorText>
     </li>
   );
 }

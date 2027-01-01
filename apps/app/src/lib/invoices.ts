@@ -1,7 +1,7 @@
 import { getAddress, isAddress, parseEventLogs, zeroAddress, type Address, type Hex, type Log } from "viem";
 import { parseAmount } from "@tpl/shared/amount";
 import { invoiceRegistryAbi } from "@tpl/shared/generated";
-import { INVOICE_TOKENS, type Invoice, type InvoiceInit } from "@tpl/shared/invoices";
+import { type Invoice, INVOICE_TOKENS, type InvoiceInit } from "@tpl/shared/invoices";
 import { SPOKE_SELECTOR } from "@tpl/shared/policy";
 import { spokeToken } from "@tpl/shared/tokens";
 
@@ -113,11 +113,5 @@ export function createdInvoiceId(logs: Log[]): bigint | undefined {
 
 /** The registry's own rule: only the issuer, only while OPEN with nothing paid. */
 export function canCancel(invoice: Invoice, account: Address | undefined): boolean {
-  return (
-    account !== undefined &&
-    invoice.issuer.toLowerCase() === account.toLowerCase() &&
-    invoice.status === 1 &&
-    invoice.paid === 0n
-  );
+  return account !== undefined && invoice.issuer.toLowerCase() === account.toLowerCase() && invoice.status === 1 && invoice.paid === 0n;
 }
-

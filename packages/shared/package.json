@@ -8,6 +8,7 @@
     "./contracts": "./src/contracts.ts",
     "./tokens": "./src/tokens.ts",
     "./policy": "./src/policy.ts",
+    "./errors": "./src/errors.ts",
     "./format": "./src/format.ts",
     "./amount": "./src/amount.ts",
     "./invoices": "./src/invoices.ts",

@@ -4,10 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { zeroAddress, zeroHash, type Address, type Hex } from "viem";
 import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
-import { Quiet } from "@/components/Card";
-import { Cat } from "@tpl/ui/atoms/Cat";
-import { Paws } from "@tpl/ui/molecules/Paws";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { RefundToBase } from "@/components/escrow/RefundToBase";
 import { useEscrow } from "@/hooks/useEscrow";
@@ -30,18 +26,26 @@ import {
   stateName,
   type Roles,
 } from "@/lib/escrowDecisions";
-import { shortReason } from "@/lib/logScan";
 import { randomNonce } from "@/lib/proposal";
 import { ccipMessage, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
-import { reasonText, type Entry } from "@tpl/shared/invoices";
+import { type Entry, reasonText } from "@tpl/shared/invoices";
 import { chainName, HUB_SELECTOR } from "@tpl/shared/policy";
-import { tokenByAddress } from "@tpl/shared/tokens";
-
-function money(amount: bigint, token: Address): string {
-  const known = tokenByAddress(token);
-  return known ? `${formatToken(amount, known.decimals)} ${known.symbol}` : `${amount} units of ${shortAddress(token)}`;
-}
+import { formatMoney, tokenByAddress } from "@tpl/shared/tokens";
+import { shortReason } from "@tpl/shared/errors";
+import { Amount } from "@tpl/ui/atoms/Amount";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
+import { Input } from "@tpl/ui/atoms/Input";
+import { Result } from "@tpl/ui/atoms/Result";
+import { Tag } from "@tpl/ui/atoms/Tag";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { ErrorList } from "@tpl/ui/molecules/ErrorList";
+import { Field } from "@tpl/ui/molecules/Field";
+import { Paws } from "@tpl/ui/molecules/Paws";
+import { Quiet } from "@tpl/ui/molecules/Section";
+import { CatPanel, Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 function time(seconds: bigint): string {
   return `${new Date(Number(seconds) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -92,7 +96,7 @@ export function EscrowWorkspace() {
                     entry === chosen ? "border-primary font-semibold" : "border-border hover:border-muted-foreground"
                   }`}
                 >
-                  {money(entry.amount, entry.token)}
+                  {formatMoney(entry.amount, entry.token)}
                   <span className="text-xs font-normal text-muted-foreground">
                     Payment #{entry.id.toString()}
                     {entry.invoiceId !== 0n && `, invoice #${entry.invoiceId}`}
@@ -102,7 +106,7 @@ export function EscrowWorkspace() {
             </div>
           )}
           {!api && <p className="text-sm text-warning">No signature service is configured: decisions can&apos;t be shared.</p>}
-          {decisionsError && <p className="text-sm text-destructive">Couldn&apos;t load shared decisions: {shortReason(decisionsError)}</p>}
+          {decisionsError && <ErrorText className="text-sm">Couldn&apos;t load shared decisions: {shortReason(decisionsError)}</ErrorText>}
         </Quiet>
         {chosen && now !== undefined ? (
           <PaymentCard
@@ -117,11 +121,10 @@ export function EscrowWorkspace() {
           />
         ) : (
           entries && (
-            <section className="panel with-cat relative min-h-56 content-center p-10">
-              <Cat />
+            <CatPanel className="min-h-56 content-center p-10">
               <h2 className="text-2xl font-semibold">Nothing needs a decision</h2>
               <p className="text-sm text-muted-foreground">Payments that don&apos;t fit their invoice wait here for two approvers.</p>
-            </section>
+            </CatPanel>
           )
         )}
       </div>
@@ -154,20 +157,21 @@ function PaymentCard({
   const why = reasonText(entry.reason);
   const decided = decisions.length > 0 ? 1 : 0;
   return (
-    <article className="split with-cat" data-testid={`payment-${entry.id}`}>
-      <Cat awake />
-      <div className="half text-sm">
+    <SplitPanel awake data-testid={`payment-${entry.id}`}>
+      <Half className="text-sm">
         <h2 className="text-base text-muted-foreground">
           Payment #{entry.id.toString()}
           {entry.invoiceId !== 0n && ` for invoice #${entry.invoiceId}`}
         </h2>
-        <p className="flex flex-wrap items-baseline gap-x-4">
-          <strong className="amount">{token ? formatToken(entry.amount, token.decimals) : entry.amount.toString()}</strong>
-          <span className="text-2xl font-medium text-muted-foreground">{token?.symbol ?? shortAddress(entry.token)}</span>
-        </p>
+        <Amount
+          value={token ? formatToken(entry.amount, token.decimals) : entry.amount.toString()}
+          unit={token?.symbol ?? shortAddress(entry.token)}
+        />
         <p className="grid gap-1.5 leading-relaxed">
           <span className="text-muted-foreground">From, on {chainName(entry.sourceChain)}</span>
-          <span className="text-[0.8125rem] break-all">{entry.payer === zeroAddress ? "unknown" : <AddressLink address={entry.payer} chain={entry.sourceChain} full />}</span>
+          <span className="text-[0.8125rem] break-all">
+            {entry.payer === zeroAddress ? "unknown" : <AddressLink address={entry.payer} chain={entry.sourceChain} full />}
+          </span>
         </p>
         {issuer && (
           <p className="text-muted-foreground">
@@ -180,18 +184,18 @@ function PaymentCard({
             )}
           </p>
         )}
-        <span className="tag tag-warn">
+        <Tag tone="warn">
           {stateName(entry)}
           {why && `: ${why}`}
-        </span>
-      </div>
-      <div className="half text-sm">
+        </Tag>
+      </Half>
+      <Half className="text-sm">
         <div className="grid gap-4 lg:pt-6">
           <p className="text-2xl leading-snug font-semibold">{HELD_BECAUSE[why] ?? "A person has to look at this"}</p>
           <p className="leading-relaxed text-muted-foreground">Two approvers decide: one signs, another submits.</p>
           <Paws signed={decided} needed={2} />
         </div>
-        {entry.frozen && <p className="text-destructive">Frozen: nothing may move this payment until the treasury unfreezes it.</p>}
+        {entry.frozen && <ErrorText>Frozen: nothing may move this payment until the treasury unfreezes it.</ErrorText>}
         {decisions.map((stored) => (
           <SharedDecision
             key={stored.digest}
@@ -205,8 +209,8 @@ function PaymentCard({
           />
         ))}
         {!entry.frozen && <SignDecision entry={entry} issuer={issuer} account={account} roles={roles} now={now} onShared={onChanged} />}
-      </div>
-    </article>
+      </Half>
+    </SplitPanel>
   );
 }
 
@@ -272,35 +276,35 @@ function SignDecision({
   const blockedReject = entryProblem("REJECT", entry);
   return (
     <div className="mt-auto grid gap-4">
-      <button
-        className="btn btn-main w-full"
-        aria-busy={busy === "CLEAR"}
+      <Button
+        kind="main"
+        className="w-full"
+        busy={busy === "CLEAR"}
         disabled={!api || busy !== null || blockedClear !== null}
         onClick={() => sign("CLEAR")}
       >
         {busy === "CLEAR" ? "Waiting for your wallet…" : "Sign: clear"}
-      </button>
-      <label className="grid gap-2">
-        <span className="text-muted-foreground">Or send it back, with a reason</span>
-        <input
-          className="field"
+      </Button>
+      <Field label="Or send it back, with a reason">
+        <Input
           placeholder="WRONG_PAYER"
           disabled={busy !== null}
           aria-label={`Reject reason for payment ${entry.id}`}
           value={reason}
           onChange={(e) => setReason(e.target.value.toUpperCase())}
         />
-      </label>
-      {reason !== "" && !reject.ok && <p className="text-destructive">{reject.error}</p>}
-      <button
-        className="btn-quiet w-full"
-        aria-busy={busy === "REJECT"}
+      </Field>
+      {reason !== "" && !reject.ok && <ErrorText>{reject.error}</ErrorText>}
+      <Button
+        kind="quiet"
+        className="w-full"
+        busy={busy === "REJECT"}
         disabled={!api || busy !== null || blockedReject !== null || !reject.ok}
         onClick={() => sign("REJECT")}
       >
         {busy === "REJECT" ? "Waiting for your wallet…" : "Sign: reject"}
-      </button>
-      {message && <p className={message.ok ? "result-ok" : "text-destructive"}>{message.text}</p>}
+      </Button>
+      {message && (message.ok ? <Result>{message.text}</Result> : <ErrorText>{message.text}</ErrorText>)}
     </div>
   );
 }
@@ -375,21 +379,15 @@ function SharedDecision({
         <p className="text-muted-foreground">You signed this decision: another approver must submit it.</p>
       ) : (
         <>
-          {problems.length > 0 && (
-            <ul className="list-disc pl-5 text-destructive">
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          )}
+          <ErrorList problems={problems} />
           {account && (decision.action === "CLEAR" || decision.action === "REJECT") && (
-            <button className="btn" aria-busy={busy} disabled={busy || problems.length > 0 || signatureCheck.data !== true} onClick={submit}>
+            <Button busy={busy} disabled={problems.length > 0 || signatureCheck.data !== true} onClick={submit}>
               {busy ? "Waiting for your wallet…" : `I checked it: submit ${decision.action.toLowerCase()}`}
-            </button>
+            </Button>
           )}
         </>
       )}
-      {error && <p className="text-destructive">{error}</p>}
+      <ErrorText>{error}</ErrorText>
     </div>
   );
 }
@@ -434,17 +432,18 @@ function SettleCard({ entries, onSettled }: { entries: Entry[]; onSettled: () =>
           <ul className="grid gap-1">
             {cleared.map((entry) => (
               <li key={entry.id.toString()} data-testid={`cleared-${entry.id}`}>
-                Payment #{entry.id.toString()}: {money(entry.amount, entry.token)} from <AddressLink address={entry.payer} chain={entry.sourceChain} />
+                Payment #{entry.id.toString()}: {formatMoney(entry.amount, entry.token)} from{" "}
+                <AddressLink address={entry.payer} chain={entry.sourceChain} />
               </li>
             ))}
           </ul>
         )}
         {cleared.length > 0 && (
-          <button className="btn" aria-busy={busy} disabled={!address || busy} onClick={settle}>
+          <Button busy={busy} disabled={!address} onClick={settle}>
             {busy ? "Waiting for your wallet…" : `Move ${cleared.length} payment${cleared.length === 1 ? "" : "s"} to the Safe`}
-          </button>
+          </Button>
         )}
-        {error && <p className="text-destructive">{error}</p>}
+        <ErrorText>{error}</ErrorText>
       </div>
     </Quiet>
   );
@@ -466,8 +465,9 @@ function RejectedCard({ entries, onRefunded }: { entries: Entry[]; onRefunded: (
           <ul className="grid gap-2">
             {rejected.map((entry) => (
               <li key={entry.id.toString()} data-testid={`rejected-${entry.id}`}>
-                Payment #{entry.id.toString()}: {money(entry.amount, entry.token)} to <AddressLink address={entry.payer} chain={entry.sourceChain} /> (
-                {reasonText(entry.reason) || "no reason"}){entry.sourceChain !== HUB_SELECTOR && ` on ${chainName(entry.sourceChain)}`}
+                Payment #{entry.id.toString()}: {formatMoney(entry.amount, entry.token)} to{" "}
+                <AddressLink address={entry.payer} chain={entry.sourceChain} /> ({reasonText(entry.reason) || "no reason"})
+                {entry.sourceChain !== HUB_SELECTOR && ` on ${chainName(entry.sourceChain)}`}
                 {entry.frozen && " · frozen"}
                 {refundableToSpoke(entry) && (
                   <RefundToBase
@@ -483,14 +483,10 @@ function RejectedCard({ entries, onRefunded }: { entries: Entry[]; onRefunded: (
           </ul>
         )}
         {sent && (
-          <p className="result-ok" data-testid="refund-sent">
+          <Result data-testid="refund-sent">
             Payment #{sent.entryId.toString()} is on its way back to its payer.{" "}
-            {sent.messageId && ccipMessage(sent.messageId) && (
-              <a className="link" href={ccipMessage(sent.messageId)} target="_blank" rel="noreferrer">
-                Follow it
-              </a>
-            )}
-          </p>
+            {sent.messageId && <ExternalLink href={ccipMessage(sent.messageId)}>Follow it</ExternalLink>}
+          </Result>
         )}
         <p className="text-muted-foreground">
           Money paid on Sepolia: the payer takes it back on the pay app&apos;s Refunds page. Money paid from Base: send it back from here.
