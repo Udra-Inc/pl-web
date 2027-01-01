@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CatLogo } from "@tpl/ui/atoms/Cat";
-import "./globals.css";
+
+import { CatLogo } from "@tpl/ui/atoms";
 import { Toasts } from "@tpl/ui/molecules/Toasts";
+
 import { Providers } from "./providers";
+
+import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Pay an invoice | Udra Treasury Layer", template: "%s | Udra Treasury Layer" },

@@ -6,7 +6,7 @@
   "exports": {
     "./theme.css": "./src/theme.css",
     "./hooks/*": "./src/hooks/*.ts",
-    "./atoms/*": "./src/atoms/*.tsx",
+    "./atoms": "./src/atoms/index.ts",
     "./molecules/*": "./src/molecules/*.tsx"
   },
   "scripts": {

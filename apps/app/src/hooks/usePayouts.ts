@@ -3,12 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Address, Hex, PublicClient } from "viem";
 import { usePublicClient } from "wagmi";
+
+import { ADAPTER } from "@/hooks/usePayoutChecks";
+
+import { scanRanges } from "@/lib/logScan";
+import { firstArrivalBlock, type Landing, payoutStage, type PayoutStage } from "@/lib/payouts";
+import { SPOKE, spokeClient } from "@/lib/spokeClient";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { SPOKE_SELECTOR } from "@tpl/shared/policy";
-import { ADAPTER } from "@/hooks/usePayoutChecks";
-import { scanRanges } from "@/lib/logScan";
-import { firstArrivalBlock, payoutStage, type Landing, type PayoutStage } from "@/lib/payouts";
-import { SPOKE, spokeClient } from "@/lib/spokeClient";
 
 export const PAYOUTS_KEY = ["payouts-to-base"] as const;
 /** A day of 12-second Sepolia blocks. Older payouts leave the list; the CCIP explorer keeps them. */

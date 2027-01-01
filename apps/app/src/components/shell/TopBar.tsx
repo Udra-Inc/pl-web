@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CatLogo } from "@tpl/ui/atoms/Cat";
-import { ConnectButton } from "@/components/ConnectButton";
+
 import { useAccess } from "@/hooks/useMyRoles";
+
 import { abilities, pagesFor, roleNames } from "@/lib/access";
+
+import { ConnectButton } from "@/components/shell/ConnectButton";
+import { CatLogo } from "@tpl/ui/atoms";
 
 /** The name, the pages this wallet's role may open, the role itself, and the wallet (W12, D89). */
 export function TopBar() {

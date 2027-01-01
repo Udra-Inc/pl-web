@@ -1,15 +1,16 @@
 "use client";
 
 import { formatUnits } from "viem";
-import { usePayouts, type SentPayout } from "@/hooks/usePayouts";
+
+import { type SentPayout, usePayouts } from "@/hooks/usePayouts";
+
 import type { PayoutStage } from "@/lib/payouts";
 import { ccipMessage, explorerTx, spokeExplorerTx } from "@tpl/shared/contracts";
+import { shortReason } from "@tpl/shared/errors";
 import { reasonLabel, SPOKE_SELECTOR } from "@tpl/shared/policy";
 import { tokenByAddress } from "@tpl/shared/tokens";
-import { shortReason } from "@tpl/shared/errors";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
-import { Loading } from "@tpl/ui/atoms/Loading";
+
+import { ErrorText, ExternalLink, Loading } from "@tpl/ui/atoms";
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Quiet } from "@tpl/ui/molecules/Section";
 

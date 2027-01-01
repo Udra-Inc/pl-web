@@ -1,13 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { PaymentSummary } from "@/components/payments/PaymentSummary";
+
 import { api, OPEN_PROPOSALS_KEY, type StoredProposal } from "@/lib/api";
 import { shortReason } from "@tpl/shared/errors";
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { Loading } from "@tpl/ui/atoms/Loading";
-import { Tag } from "@tpl/ui/atoms/Tag";
+
+import { PaymentSummary } from "@/components/payments/PaymentSummary";
+import { Button, ErrorText, Loading, Tag } from "@tpl/ui/atoms";
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Quiet } from "@tpl/ui/molecules/Section";
 

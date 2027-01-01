@@ -1,5 +1,6 @@
 import { shortReason } from "@tpl/shared/errors";
-import { SENT, type Progress } from "../molecules/Toasts";
+
+import { type Progress, SENT } from "../molecules/Toasts";
 
 type Hash = `0x${string}`;
 /** The one thing we need from viem's client, so that this package stays free of wallet and chain libraries. */

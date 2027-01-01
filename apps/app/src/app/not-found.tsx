@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+
 import { NotFound } from "@tpl/ui/molecules/NotFound";
 
 export const metadata: Metadata = { title: "Page not found" };

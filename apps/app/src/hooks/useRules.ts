@@ -2,11 +2,13 @@
 
 import type { Hex } from "viem";
 import { useReadContracts } from "wagmi";
+
 import { useBudgets } from "@/hooks/useBudgets";
 import { usePayees } from "@/hooks/usePayees";
+
 import { isActive } from "@/lib/payees";
-import { describePayments, type Call } from "@/lib/proposal";
-import { ruleRows, type RuleFacts, type RuleRow, type Verdict } from "@/lib/rules";
+import { type Call, describePayments } from "@/lib/proposal";
+import { type RuleFacts, type RuleRow, ruleRows, type Verdict } from "@/lib/rules";
 import { ENGINE, REFRESH_MS } from "@tpl/shared/contracts";
 import { roleId } from "@tpl/shared/format";
 import { HUB_SELECTOR, NATIVE_ETH, priceStatusLabel } from "@tpl/shared/policy";

@@ -1,11 +1,13 @@
 import { formatUnits } from "viem";
+
+import { routeProblem } from "@/lib/payouts";
+import { type Call, describePayments } from "@/lib/proposal";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { ccipAdapterAddress } from "@tpl/shared/generated";
-import { routeProblem } from "@/lib/payouts";
 import { chainName } from "@tpl/shared/policy";
-import { describePayments, type Call } from "@/lib/proposal";
 import { tokenByAddress } from "@tpl/shared/tokens";
+
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 
 const ETH_DECIMALS = 18;

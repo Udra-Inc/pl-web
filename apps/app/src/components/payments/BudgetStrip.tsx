@@ -1,6 +1,7 @@
 "use client";
 
-import { useBudgets, useSafeUsdc, type Budget } from "@/hooks/useBudgets";
+import { type Budget, useBudgets, useSafeUsdc } from "@/hooks/useBudgets";
+
 import { formatToken, formatUsd18 } from "@tpl/shared/format";
 
 const USDC_DECIMALS = 6;

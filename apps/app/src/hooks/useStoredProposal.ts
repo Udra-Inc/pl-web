@@ -2,8 +2,9 @@
 
 import type { Hex } from "viem";
 import { useReadContract } from "wagmi";
-import { paymentModuleAbi, paymentModuleAddress } from "@tpl/shared/generated";
+
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
+import { paymentModuleAbi, paymentModuleAddress } from "@tpl/shared/generated";
 
 const ZERO_ID: Hex = `0x${"0".repeat(64)}`;
 

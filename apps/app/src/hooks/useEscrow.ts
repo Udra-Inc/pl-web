@@ -2,10 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { Address } from "viem";
 import { useBlock, useReadContract, useReadContracts } from "wagmi";
+
+import { ESCROW, REGISTRY } from "@/hooks/useInvoices";
+
+import { api, OPEN_DECISIONS_KEY } from "@/lib/api";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { type Entry, ENTRY_LIMIT, newestIds } from "@tpl/shared/invoices";
-import { ESCROW, REGISTRY } from "@/hooks/useInvoices";
-import { api, OPEN_DECISIONS_KEY } from "@/lib/api";
 
 /**
  * What the escrow screens need (W9): the newest escrow payments, the issuer of each one's invoice (an issuer may not

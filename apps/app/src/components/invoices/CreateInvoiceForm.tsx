@@ -1,35 +1,25 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
-import { zeroHash, type Hex } from "viem";
+import { useState } from "react";
+import { zeroHash } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
 
+import { type Doc, useInvoiceDocument } from "@/hooks/useInvoiceDocument";
 import { REGISTRY } from "@/hooks/useInvoices";
 import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 
-import { api, documentType, uploadInvoiceDocument } from "@/lib/api";
-import {
-  buildInvoiceInit,
-  createdInvoiceId,
-  dateInputValue,
-  documentHash,
-  INVOICE_TOKENS,
-  MAX_DOC_BYTES,
-  PAY_URL,
-  payLink,
-  type InvoiceForm,
-} from "@/lib/invoices";
+import { api } from "@/lib/api";
+import { buildInvoiceInit, createdInvoiceId, dateInputValue, INVOICE_TOKENS, type InvoiceForm, PAY_URL, payLink } from "@/lib/invoices";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { CHAIN_SELECTORS } from "@tpl/shared/policy";
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { Input, Select } from "@tpl/ui/atoms/Input";
-import { Result } from "@tpl/ui/atoms/Result";
+
+import { DocumentField } from "@/components/invoices/DocumentField";
+import { PayLink } from "@/components/invoices/PayLink";
+import { Button, ErrorText, Input, Result, Select } from "@tpl/ui/atoms";
 import { AmountField } from "@tpl/ui/molecules/AmountField";
-import { CopyLine } from "@tpl/ui/molecules/CopyBox";
 import { Field } from "@tpl/ui/molecules/Field";
-import { etherscanLink } from "@tpl/ui/molecules/Toasts";
 import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
+import { etherscanLink } from "@tpl/ui/molecules/Toasts";
 
 const DEFAULT_DUE_DAYS = 30;
 const HUB_SELECTOR = Object.keys(CHAIN_SELECTORS).find((s) => CHAIN_SELECTORS[s] === "Sepolia") ?? "";
@@ -47,9 +37,6 @@ const EMPTY: InvoiceForm = {
   docHash: zeroHash,
 };
 
-type Doc = { name: string; hash: Hex; bytes: Uint8Array; type: string } | { error: string } | null;
-type Upload = { state: "idle" | "uploading" } | { state: "done"; token: string } | { state: "failed"; error: string };
-
 /**
  * An OPERATOR member bills a customer (W7): payer, amount, token, due date and an optional document. Only the
  * document's keccak256 goes on-chain. After the invoice exists, the file goes to the API (B2, D70), which keeps it
@@ -62,18 +49,15 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
   const { busy, error, run, clearError } = useTransaction();
 
   const [form, setForm] = useState<InvoiceForm>(EMPTY);
-  const [fileKey, setFileKey] = useState(0); // a file input is emptied by remounting it
-  const [doc, setDoc] = useState<Doc>(null);
+  const { doc, pick, forget, upload, save, startOver, fileKey } = useInvoiceDocument();
   const [created, setCreated] = useState<{ id: bigint; doc: Doc } | null>(null); // kept after the form empties: the pay link, and a retry
-  const [upload, setUpload] = useState<Upload>({ state: "idle" });
 
   const set = (patch: Partial<InvoiceForm>) => setForm((f) => ({ ...f, ...patch }));
   const changed = doc !== null || Object.entries(EMPTY).some(([key, value]) => form[key as keyof InvoiceForm] !== value);
 
   function clear() {
     setForm(EMPTY);
-    setDoc(null);
-    setFileKey((key) => key + 1);
+    forget();
     clearError();
   }
 
@@ -81,47 +65,14 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
   const dueDate = form.dueDate || (now === undefined ? "" : dateInputValue(now, DEFAULT_DUE_DAYS));
   const built = now === undefined ? null : buildInvoiceInit({ ...form, dueDate }, now);
 
-  async function pickDocument(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) {
-      setDoc(null);
-      set({ docHash: zeroHash });
-      return;
-    }
-    if (file.size > MAX_DOC_BYTES) {
-      setDoc({ error: `The file is over ${MAX_DOC_BYTES / 1024 / 1024} MB.` });
-      set({ docHash: zeroHash });
-      return;
-    }
-    // The content decides, not the name: a renamed zip is refused here, before the invoice exists.
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const type = documentType(bytes);
-    if (!type) {
-      setDoc({ error: "This file isn't a PDF, PNG or JPEG. Choose another one." });
-      set({ docHash: zeroHash });
-      return;
-    }
-    const hash = documentHash(bytes);
-    setDoc({ name: file.name, hash, bytes, type });
-    set({ docHash: hash });
-  }
-
-  /** Sends the file to the API for invoice `id`; on failure the button below retries (the invoice already exists). */
-  async function saveDocument(id: bigint, doc: Doc) {
-    if (!api || !doc || !("bytes" in doc)) return;
-    setUpload({ state: "uploading" });
-    try {
-      const stored = await uploadInvoiceDocument(api, id, doc.bytes, doc.type, doc.hash);
-      setUpload({ state: "done", token: stored.token });
-    } catch (e) {
-      setUpload({ state: "failed", error: e instanceof Error ? e.message : String(e) });
-    }
+  async function pickDocument(file: File | undefined) {
+    set({ docHash: await pick(file) });
   }
 
   async function create() {
     if (!built?.ok || !client) return;
     setCreated(null);
-    setUpload({ state: "idle" });
+    startOver();
     await run({ failed: "The invoice was not created." }, async (tx) => {
       const hash = await writeContract.mutateAsync({ ...REGISTRY, functionName: "createInvoice", args: [built.init] });
       const receipt = await tx.confirm(client, hash, `createInvoice reverted (tx ${hash})`);
@@ -131,7 +82,7 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
       tx.done("The invoice is on-chain. Copy its pay link to send it.", etherscanLink(hash));
       if (id === undefined) return;
       setCreated({ id, doc });
-      await saveDocument(id, doc);
+      await save(id, doc);
     });
   }
 
@@ -168,7 +119,7 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
           {upload.state === "failed" && created && (
             <div className="grid gap-2">
               <ErrorText>The invoice exists, but its document wasn&apos;t saved: {upload.error}</ErrorText>
-              <Button kind="quiet" onClick={() => saveDocument(created.id, created.doc)}>
+              <Button kind="quiet" onClick={() => save(created.id, created.doc)}>
                 Retry saving the document
               </Button>
             </div>
@@ -198,25 +149,7 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
               </Select>
             </Field>
           </div>
-          <Field label="Document, optional">
-            <Input
-              key={fileKey}
-              className="file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-primary"
-              type="file"
-              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-              aria-describedby="document-hint"
-              onChange={pickDocument}
-            />
-            <span id="document-hint" className="text-xs text-muted-foreground">
-              PDF, PNG or JPEG, up to {MAX_DOC_BYTES / 1024 / 1024} MB
-            </span>
-          </Field>
-          {doc && "hash" in doc && (
-            <p className="text-xs break-all text-muted-foreground">
-              {doc.name}: {doc.hash}
-            </p>
-          )}
-          {doc && "error" in doc && <ErrorText>{doc.error}</ErrorText>}
+          <DocumentField key={fileKey} doc={doc} onPick={pickDocument} />
           <label className="flex items-start gap-3 leading-relaxed">
             <input
               className="mt-0.5 size-5 shrink-0 accent-primary"
@@ -232,16 +165,5 @@ export function CreateInvoiceForm({ now, onCreated }: { now: bigint | undefined;
         </Half>
       </SplitPanel>
     </fieldset>
-  );
-}
-
-/** The link to send the payer, with a copy button. With a document, the link is also the key to the file. */
-function PayLink({ link, withDocument }: { link: string; withDocument: boolean }) {
-  return (
-    <div className="grid gap-1">
-      <span className="text-muted-foreground">Pay link for the payer</span>
-      <CopyLine label="Pay link" text={link} />
-      {withDocument && <p className="text-xs text-muted-foreground">Anyone with this link can open the document: send it to the payer only.</p>}
-    </div>
   );
 }

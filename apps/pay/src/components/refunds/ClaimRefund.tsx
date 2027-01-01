@@ -2,8 +2,8 @@
 
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
 
-import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 import { ESCROW } from "@/hooks/useInvoice";
+import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 
 import { HUB_SELECTOR } from "@/lib/hub";
 import { canClaim } from "@/lib/refunds";
@@ -11,8 +11,7 @@ import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import type { Entry } from "@tpl/shared/invoices";
 import { formatMoney } from "@tpl/shared/tokens";
 
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Button, ErrorText } from "@tpl/ui/atoms";
 
 /** "Claim N USDC back" for the connected payer's own rejected payment (`Escrow.claimRefund`, W10). Nothing otherwise. */
 export function ClaimRefund({ entry, onClaimed }: { entry: Entry; onClaimed: () => void }) {

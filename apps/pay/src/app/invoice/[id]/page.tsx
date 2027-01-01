@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { InvoicePay } from "@/components/InvoicePay";
+
+import { InvoicePay } from "@/components/invoice/InvoicePay";
 
 export const metadata: Metadata = { title: "Pay an invoice" };
 

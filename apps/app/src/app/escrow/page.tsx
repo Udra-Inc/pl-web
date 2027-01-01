@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+
 import { EscrowWorkspace } from "@/components/escrow/EscrowWorkspace";
 import { Page } from "@/components/shell/Page";
 

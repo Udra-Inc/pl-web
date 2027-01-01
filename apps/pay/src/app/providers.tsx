@@ -4,6 +4,7 @@ import { createAppKit } from "@reown/appkit/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
+
 import { networks, reownProjectId, wagmiAdapter, wagmiConfig } from "@/lib/wagmi";
 
 // The pay app's own wallet modal (W8; same settings as the internal app's, D65, but its own instance and origin, D66).

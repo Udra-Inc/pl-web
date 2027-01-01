@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+
 import { Cat } from "../atoms/Cat";
 
 /** The page's main panel: what it is for in the left `Half`, what decides it in the right one, the calico on top. */

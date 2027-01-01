@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import { MembersOnly } from "@/components/shell/MembersOnly";
 
 /** A page and its content; `membersOnly` pages need a treasury role (W12). The menu shows the title, so it is only read out. */

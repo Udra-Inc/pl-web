@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import { CatLogo } from "../atoms/Cat";
 
 /** The 404 page of both apps: the calico is the zero. `children`: what happened and where to go. */
