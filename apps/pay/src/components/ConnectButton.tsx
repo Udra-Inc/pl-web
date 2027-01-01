@@ -3,10 +3,12 @@
 import { useAppKit } from "@reown/appkit/react";
 import { useEffect, useSyncExternalStore } from "react";
 import { useConnect, useConnection, useSwitchChain } from "wagmi";
+
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortAddress } from "@tpl/shared/format";
 import { E2E_WALLET, reownProjectId } from "@/lib/wagmi";
 import { shortReason } from "@tpl/shared/errors";
+
 import { Button } from "@tpl/ui/atoms/Button";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { Tag } from "@tpl/ui/atoms/Tag";

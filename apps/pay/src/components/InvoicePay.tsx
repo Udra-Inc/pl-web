@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { erc20Abi, formatUnits, zeroAddress, zeroHash, type Hex } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
+
 import { ESCROW, useInvoice } from "@/hooks/useInvoice";
 import { useOnTheWay } from "@/hooks/useSpokePayment";
 import { mined } from "@tpl/ui/hooks/transaction";

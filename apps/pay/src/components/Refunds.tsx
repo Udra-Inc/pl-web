@@ -1,14 +1,17 @@
 "use client";
 
 import { useConnection } from "wagmi";
-import { ClaimRefund } from "@/components/ClaimRefund";
-import { ConnectButton } from "@/components/ConnectButton";
+
 import { useMyRefunds } from "@/hooks/useMyRefunds";
+
 import { HUB_SELECTOR } from "@/lib/hub";
 import { refundMessage, refundStatus } from "@/lib/refunds";
+
 import { formatMoney } from "@tpl/shared/tokens";
 import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 import { CatPanel } from "@tpl/ui/molecules/SplitPanel";
+import { ClaimRefund } from "@/components/ClaimRefund";
+import { ConnectButton } from "@/components/ConnectButton";
 
 /** `/refunds` (W10): the connected wallet's payments the treasury rejected, and the button to take each one back. */
 export function Refunds() {
