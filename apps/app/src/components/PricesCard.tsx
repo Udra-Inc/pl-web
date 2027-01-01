@@ -1,11 +1,12 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
-import { Quiet } from "@/components/Card";
 import { ENGINE, REFRESH_MS } from "@tpl/shared/contracts";
 import { formatUsd18 } from "@tpl/shared/format";
 import { priceStatusLabel } from "@tpl/shared/policy";
 import { TOKENS } from "@tpl/shared/tokens";
+import { Row, Rows } from "@tpl/ui/molecules/Rows";
+import { Quiet } from "@tpl/ui/molecules/Section";
 
 const ONE = (decimals: number) => 10n ** BigInt(decimals);
 
@@ -29,21 +30,18 @@ export function PricesCard() {
   return (
     <Quiet title="Prices" isPending={isPending} error={error}>
       {data && (
-        <dl className="rows text-sm">
+        <Rows className="text-sm">
           {TOKENS.map((token, i) => {
             const [usd18, status] = data[i];
             const label = priceStatusLabel(status);
             return (
-              <div key={token.symbol}>
-                <dt>{token.symbol}</dt>
-                <dd>
-                  {formatUsd18(usd18)}
-                  {label !== "OK" && <span className="text-warning"> {label}</span>}
-                </dd>
-              </div>
+              <Row key={token.symbol} label={token.symbol}>
+                {formatUsd18(usd18)}
+                {label !== "OK" && <span className="text-warning"> {label}</span>}
+              </Row>
             );
           })}
-        </dl>
+        </Rows>
       )}
     </Quiet>
   );

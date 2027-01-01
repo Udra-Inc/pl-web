@@ -5,10 +5,7 @@ import { useState } from "react";
 import { formatUnits } from "viem";
 import { useConnection, usePublicClient, useReadContract, useSignTypedData, useWriteContract } from "wagmi";
 import { BudgetStrip } from "@/components/BudgetStrip";
-import { Loading } from "@/components/Card";
-import { Cat } from "@tpl/ui/atoms/Cat";
 import { etherscanLink, SENT, useToast } from "@tpl/ui/molecules/Toasts";
-import { CopyBox } from "@/components/payments/CopyBox";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { PaymentRules } from "@/components/payments/PaymentRules";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
@@ -38,7 +35,16 @@ import {
   type ProposalPackage,
 } from "@/lib/proposal";
 import { TOKENS } from "@tpl/shared/tokens";
-import { shortReason } from "@/lib/logScan";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Select } from "@tpl/ui/atoms/Input";
+import { Loading } from "@tpl/ui/atoms/Loading";
+import { Result } from "@tpl/ui/atoms/Result";
+import { AmountField } from "@tpl/ui/molecules/AmountField";
+import { CopyBox } from "@tpl/ui/molecules/CopyBox";
+import { Field } from "@tpl/ui/molecules/Field";
+import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
@@ -161,37 +167,19 @@ export function ProposeForm() {
   const denied = verdict.data?.decision === DENY;
   return (
     <>
-      <section className="split with-cat">
-        <Cat awake={denied} />
-        <div className="half text-sm">
+      <SplitPanel awake={denied}>
+        <Half className="text-sm">
           <h2 className="text-base text-muted-foreground">New payment</h2>
           {payees.isPending ? (
             <Loading label="Reading the approved payees…" />
           ) : payees.error ? (
-            <p className="text-destructive">Could not read the contracts: {shortReason(payees.error)}</p>
+            <ErrorText>Could not read the contracts: {shortReason(payees.error)}</ErrorText>
           ) : (
             <fieldset disabled={busy} className="contents">
-              <div className="amount-row">
-                <input
-                  className="field-amount"
-                  aria-label="Amount"
-                  inputMode="decimal"
-                  value={amountText}
-                  onChange={(e) => setAmountText(e.target.value)}
-                  placeholder="0"
-                />
-                <select className="field-unit" aria-label="Token" value={token.symbol} onChange={(e) => setSymbol(e.target.value)}>
-                  {tokens.map((t) => (
-                    <option key={t.symbol} value={t.symbol}>
-                      {t.symbol}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {amountText !== "" && !amount.ok && <p className="text-destructive">{amount.error}</p>}
-              <label className="grid grid-cols-1 gap-2">
-                <span className="text-muted-foreground">Pay to</span>
-                <select className="field" value={payeeKey} onChange={(e) => setPayeeKey(e.target.value)}>
+              <AmountField amount={amountText} onAmount={setAmountText} token={token.symbol} tokens={tokens} onToken={setSymbol} />
+              {amountText !== "" && !amount.ok && <ErrorText>{amount.error}</ErrorText>}
+              <Field label="Pay to">
+                <Select value={payeeKey} onChange={(e) => setPayeeKey(e.target.value)}>
                   <option value="">Choose an approved payee</option>
                   {[HUB_SELECTOR, SPOKE_SELECTOR].map((selector) => (
                     <optgroup key={selector.toString()} label={`On ${chainName(selector)}`}>
@@ -204,8 +192,8 @@ export function ProposeForm() {
                         ))}
                     </optgroup>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </Field>
               {toBase && quote.data !== undefined && maxFee !== undefined && (
                 <p data-testid="payout-fee" className="leading-relaxed text-muted-foreground">
                   Goes to Base Sepolia over CCIP. The fee is {formatUnits(quote.data, 18)} ETH now, paid by the Safe. The proposal allows up to{" "}
@@ -213,36 +201,31 @@ export function ProposeForm() {
                 </p>
               )}
               {toBase && <PayoutNotes problems={checks.data?.problems} warnings={checks.data?.warnings} error={quote.error ?? checks.error} />}
-              {verdict.error && <p className="text-destructive">Could not ask the engine: {shortReason(verdict.error)}</p>}
+              {verdict.error && <ErrorText>Could not ask the engine: {shortReason(verdict.error)}</ErrorText>}
               <div className="mt-auto flex flex-wrap gap-3">
-                <button
-                  className="btn btn-main"
-                  aria-busy={busy}
-                  disabled={!calls || busy || !verdict.data || denied || !payoutReady}
-                  onClick={propose}
-                >
+                <Button kind="main" busy={busy} disabled={!calls || !verdict.data || denied || !payoutReady} onClick={propose}>
                   {busy ? "Waiting for your wallet…" : "Sign and submit proposal"}
-                </button>
-                <button className="btn-quiet px-5" disabled={busy || (payeeKey === "" && amountText === "" && !error)} onClick={clear}>
+                </Button>
+                <Button kind="quiet" className="px-5" disabled={busy || (payeeKey === "" && amountText === "" && !error)} onClick={clear}>
                   Clear
-                </button>
+                </Button>
               </div>
             </fieldset>
           )}
-          {error && <p className="text-destructive">{error}</p>}
+          <ErrorText>{error}</ErrorText>
           {proposed && sharing?.state === "sharing" && <p>Proposed on-chain. Sharing it with the approvers…</p>}
           {proposed && sharing?.state === "shared" && (
-            <div className="result-ok">
+            <Result>
               <p>Proposed and shared: approvers see it under Open proposals.</p>
               <PaymentSummary calls={proposed.calls} />
-            </div>
+            </Result>
           )}
           {proposed && sharing?.state === "failed" && (
             <div className="grid gap-2">
-              <p className="text-destructive">Proposed on-chain, but not shared: {sharing.error}</p>
-              <button className="btn-quiet" onClick={() => share(proposed)}>
+              <ErrorText>Proposed on-chain, but not shared: {sharing.error}</ErrorText>
+              <Button kind="quiet" onClick={() => share(proposed)}>
                 Try sharing again
-              </button>
+              </Button>
             </div>
           )}
           {proposed &&
@@ -254,11 +237,11 @@ export function ProposeForm() {
             ) : (
               <CopyBox label="Proposal package: send it to the approvers" text={toJson(proposed)} />
             ))}
-        </div>
-        <div className="half">
+        </Half>
+        <Half>
           <PaymentRules calls={calls} role={OPERATOR} verdict={calls && verdict.data} empty="Enter a payment to check it" />
-        </div>
-      </section>
+        </Half>
+      </SplitPanel>
       <BudgetStrip spend={calls && verdict.data && !denied ? verdict.data.usdValue : 0n} />
     </>
   );

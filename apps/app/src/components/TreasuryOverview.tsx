@@ -1,15 +1,17 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
-import { Loading } from "@/components/Card";
-import { Cat } from "@tpl/ui/atoms/Cat";
 import { useBudgets, useSafeUsdc, type Budget } from "@/hooks/useBudgets";
 import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { formatToken, formatUsd18, roleId } from "@tpl/shared/format";
 import { treasurySafeAddress } from "@tpl/shared/generated";
 import { PAUSE_SCOPES } from "@tpl/shared/policy";
-import { shortReason } from "@/lib/logScan";
+import { shortReason } from "@tpl/shared/errors";
+import { Amount } from "@tpl/ui/atoms/Amount";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Loading } from "@tpl/ui/atoms/Loading";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
 const USDC_DECIMALS = 6;
@@ -39,21 +41,17 @@ export function TreasuryOverview() {
   const stopped = PAUSE_SCOPES.filter((_, i) => paused[i]);
 
   return (
-    <section className="split with-cat">
-      <Cat awake={stopped.length > 0} />
-      <div className="half justify-center">
+    <SplitPanel awake={stopped.length > 0}>
+      <Half className="justify-center">
         <h2 className="text-muted-foreground" title={SAFE}>
           In the Safe <AddressLink address={SAFE} />
         </h2>
         {error ? (
-          <p className="text-sm text-destructive">Could not read the contracts: {shortReason(error)}</p>
+          <ErrorText className="text-sm">Could not read the contracts: {shortReason(error)}</ErrorText>
         ) : safe.data === undefined ? (
           <Loading label="Reading the chain…" />
         ) : (
-          <p className="flex flex-wrap items-baseline gap-x-4">
-            <strong className="amount">{formatToken(safe.data, USDC_DECIMALS)}</strong>
-            <span className="text-2xl font-medium text-muted-foreground">USDC</span>
-          </p>
+          <Amount value={formatToken(safe.data, USDC_DECIMALS)} unit="USDC" />
         )}
         {rules.data && hardCap !== undefined && (
           <p className="leading-relaxed">
@@ -65,8 +63,8 @@ export function TreasuryOverview() {
             No single payment can be more than {formatUsd18(hardCap)}, whoever signs it.
           </p>
         )}
-      </div>
-      <div className="half justify-center">
+      </Half>
+      <Half className="justify-center">
         <h2 className="text-muted-foreground">Left to spend</h2>
         {budgets ? (
           <>
@@ -78,8 +76,8 @@ export function TreasuryOverview() {
         ) : (
           !error && <Loading label="Reading the budgets…" />
         )}
-      </div>
-    </section>
+      </Half>
+    </SplitPanel>
   );
 }
 

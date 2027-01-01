@@ -3,8 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { erc20Abi, formatUnits, zeroAddress, zeroHash, type Hex } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
-import { Cat } from "@tpl/ui/atoms/Cat";
 import { ClaimRefund } from "@/components/ClaimRefund";
 import { ConnectButton } from "@/components/ConnectButton";
 import { OnTheWay, PayFromBase } from "@/components/PayFromBase";
@@ -26,17 +24,22 @@ import {
   remaining,
 } from "@/lib/pay";
 import { explorerTx, HUB_CHAIN_ID, SPOKE_CHAIN_ID } from "@tpl/shared/contracts";
-import { formatToken } from "@tpl/shared/format";
-import { invoiceLabel, type Entry, type Invoice } from "@tpl/shared/invoices";
+import { formatDay, formatToken } from "@tpl/shared/format";
+import { type Entry, type Invoice, invoiceLabel } from "@tpl/shared/invoices";
 import { chainName } from "@tpl/shared/policy";
-import { tokenByAddress, type Token } from "@tpl/shared/tokens";
-
-const box = "grid gap-4";
-const input = "field";
-
-function day(seconds: bigint): string {
-  return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
-}
+import { formatMoney, type Token, tokenByAddress } from "@tpl/shared/tokens";
+import { Amount } from "@tpl/ui/atoms/Amount";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
+import { Input } from "@tpl/ui/atoms/Input";
+import { Loading } from "@tpl/ui/atoms/Loading";
+import { Result } from "@tpl/ui/atoms/Result";
+import { Tag } from "@tpl/ui/atoms/Tag";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Field } from "@tpl/ui/molecules/Field";
+import { Row, Rows } from "@tpl/ui/molecules/Rows";
+import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 
 /** The link's fragment (`#doc=…`), read in the browser only: it never reaches the server. */
 function useHash(): string {
@@ -56,7 +59,7 @@ function useHash(): string {
  */
 export function InvoicePay({ idText }: { idText: string }) {
   const id = parseInvoiceId(idText);
-  if (id === null) return <p className="text-sm text-destructive">&ldquo;{idText}&rdquo; is not an invoice number.</p>;
+  if (id === null) return <ErrorText className="text-sm">&ldquo;{idText}&rdquo; is not an invoice number.</ErrorText>;
   return <InvoiceView id={id} />;
 }
 
@@ -72,14 +75,8 @@ function InvoiceView({ id }: { id: bigint }) {
         <h1 className="text-3xl font-semibold tracking-tight">Invoice #{id.toString()}</h1>
         <ConnectButton chainId={payChainId} />
       </div>
-      {error && <p className="text-sm text-destructive">Couldn&apos;t read the invoice from the chain. Try again in a moment.</p>}
-      {!error && (!invoice || now === undefined) && (
-        <div className="grid gap-3" role="status">
-          <span className="sr-only">Reading the invoice from the chain…</span>
-          <span className="loading w-2/3" />
-          <span className="loading w-1/3" />
-        </div>
-      )}
+      {error && <ErrorText className="text-sm">Couldn&apos;t read the invoice from the chain. Try again in a moment.</ErrorText>}
+      {!error && (!invoice || now === undefined) && <Loading label="Reading the invoice from the chain…" />}
       {invoice && now !== undefined && (
         <Loaded
           invoice={invoice}
@@ -119,25 +116,22 @@ function Loaded({
   const travelling = useOnTheWay(invoice.id, fromBase && problem === null);
   // Kept here, not in the form: a payment that completes the invoice removes the form ("paid in full").
   const [paid, setPaid] = useState<Paid | null>(null);
+  const label = invoiceLabel(invoice, now);
   const plain = (amount: bigint) => (token ? formatToken(amount, token.decimals) : amount.toString());
-  const money = (amount: bigint) => (token ? `${formatToken(amount, token.decimals)} ${token.symbol}` : `${amount} units`);
+  const money = (amount: bigint) => formatMoney(amount, invoice.token);
 
   if (invoice.status === 0) return <p className="text-sm">{problem}</p>;
   return (
     <>
-      <section className="split with-cat">
-        <Cat />
-        <div className="half text-sm">
+      <SplitPanel>
+        <Half className="text-sm">
           <p className="flex items-center gap-3 text-base text-muted-foreground">
             {problem ? "Invoice total" : "Left to pay"}
-            <span className={`tag ${invoiceLabel(invoice, now) === "Paid" ? "tag-ok" : ""}`} data-testid="invoice-status">
-              {invoiceLabel(invoice, now)}
-            </span>
+            <Tag tone={label === "Paid" ? "ok" : "plain"} data-testid="invoice-status">
+              {label}
+            </Tag>
           </p>
-          <p className="flex flex-wrap items-baseline gap-x-4">
-            <strong className="amount">{plain(problem ? invoice.amount : remaining(invoice))}</strong>
-            <span className="text-2xl font-medium text-muted-foreground">{token?.symbol ?? "units"}</span>
-          </p>
+          <Amount value={plain(problem ? invoice.amount : remaining(invoice))} unit={token?.symbol ?? "units"} />
           {paid && <PaidNotice paid={paid} />}
           {fromBase && tokenToPay && problem === null && <OnTheWay payments={travelling.payments ?? []} token={tokenToPay} />}
           {problem ? (
@@ -179,36 +173,30 @@ function Loaded({
               />
             )
           )}
-        </div>
-        <div className="half text-sm">
-          <dl className="rows lg:pt-6">
-            <div>
-              <dt className="text-muted-foreground">Paid so far</dt>
-              <dd>
-                {money(invoice.paid)} of {money(invoice.amount)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Due</dt>
-              <dd>{day(invoice.dueDate)} (UTC)</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Billed to</dt>
-              <dd className="text-right" title={invoice.payer}>
-                {invoice.payer === zeroAddress ? "any payer the treasury has approved" : <AddressLink address={invoice.payer} chain={invoice.payerChain} />} on{" "}
-                {chainName(invoice.payerChain)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Paid into</dt>
-              <dd className="text-right" title={ESCROW.address}>
-                the treasury&apos;s escrow <AddressLink address={ESCROW.address} />
-              </dd>
-            </div>
-          </dl>
+        </Half>
+        <Half className="text-sm">
+          <Rows className="lg:pt-6">
+            <Row label="Paid so far" muted>
+              {money(invoice.paid)} of {money(invoice.amount)}
+            </Row>
+            <Row label="Due" muted>
+              {formatDay(invoice.dueDate)} (UTC)
+            </Row>
+            <Row label="Billed to" muted className="text-right">
+              {invoice.payer === zeroAddress ? (
+                "any payer the treasury has approved"
+              ) : (
+                <AddressLink address={invoice.payer} chain={invoice.payerChain} />
+              )}{" "}
+              on {chainName(invoice.payerChain)}
+            </Row>
+            <Row label="Paid into" muted className="text-right">
+              the treasury&apos;s escrow <AddressLink address={ESCROW.address} />
+            </Row>
+          </Rows>
           <DocumentPanel invoiceId={invoice.id} docHash={invoice.docHash} token={docToken} />
-        </div>
-      </section>
+        </Half>
+      </SplitPanel>
       {entries.length > 0 && (
         <section className="grid gap-3 text-sm">
           <h2 className="text-base text-muted-foreground">Payments on this invoice</h2>
@@ -218,7 +206,8 @@ function Loaded({
                 <span>
                   <span className="font-mono">
                     <AddressLink address={entry.payer} chain={entry.sourceChain} />
-                  </span> paid {money(entry.amount)}: {entryMessage(entry)}
+                  </span>{" "}
+                  paid {money(entry.amount)}: {entryMessage(entry)}
                 </span>{" "}
                 <ClaimRefund entry={entry} onClaimed={onPaid} />
               </li>
@@ -256,7 +245,7 @@ function DocumentPanel({ invoiceId, docHash, token }: { invoiceId: bigint; docHa
   else if (!token) body = <p className="text-muted-foreground">This invoice has a document. Ask the sender for the full pay link to see it.</p>;
   else if (API_URL === "") body = <p className="text-muted-foreground">This page isn&apos;t set up to show documents.</p>;
   else if (!result) body = <p className="text-muted-foreground">Checking the document…</p>;
-  else if (!result.ok) body = <p className="text-destructive">{result.reason}</p>;
+  else if (!result.ok) body = <ErrorText>{result.reason}</ErrorText>;
   else
     body = (
       <div className="flex flex-wrap items-center gap-3">
@@ -283,16 +272,14 @@ type Step = { state: "idle" } | { state: "busy"; label: string } | { state: "fai
 /** What the payment's own transaction recorded, in plain words, with a link to it. */
 function PaidNotice({ paid }: { paid: Paid }) {
   return (
-    <section className="result-ok grid gap-2 text-sm" data-testid="pay-result">
+    <Result className="grid gap-2 text-sm" data-testid="pay-result">
       {paid.messages.map((m) => (
         <p key={m}>{m}</p>
       ))}
-      {explorerTx(paid.tx) && (
-        <a className="link text-xs" href={explorerTx(paid.tx)} target="_blank" rel="noreferrer">
-          View the transaction
-        </a>
-      )}
-    </section>
+      <ExternalLink className="text-xs" href={explorerTx(paid.tx)}>
+        View the transaction
+      </ExternalLink>
+    </Result>
   );
 }
 
@@ -364,24 +351,23 @@ function PayForm({
 
   const busy = step.state === "busy";
   return (
-    <section className={box}>
-      <label className="grid gap-1">
-        <span className="text-muted-foreground">Amount ({token.symbol})</span>
-        <input className={input} inputMode="decimal" value={amountText} disabled={busy} onChange={(e) => setAmountText(e.target.value)} />
-      </label>
+    <section className="grid gap-4">
+      <Field tight label={`Amount (${token.symbol})`}>
+        <Input inputMode="decimal" value={amountText} disabled={busy} onChange={(e) => setAmountText(e.target.value)} />
+      </Field>
       {warnings.map((w) => (
         <p key={w} className="text-warning">
           {w}
         </p>
       ))}
-      {!check.ok && <p className="text-destructive">{check.error}</p>}
-      <button className="btn btn-main w-full" aria-busy={busy} disabled={!check.ok || busy} onClick={pay}>
+      {!check.ok && <ErrorText>{check.error}</ErrorText>}
+      <Button kind="main" className="w-full" busy={busy} disabled={!check.ok} onClick={pay}>
         {busy ? step.label : `Pay ${amountText} ${token.symbol}`}
-      </button>
+      </Button>
       {check.ok && needsApproval && !busy && (
         <p className="text-xs text-muted-foreground">Two confirmations: approve exactly this amount for the escrow, then pay.</p>
       )}
-      {step.state === "failed" && <p className="text-destructive">{step.error}</p>}
+      {step.state === "failed" && <ErrorText>{step.error}</ErrorText>}
     </section>
   );
 }

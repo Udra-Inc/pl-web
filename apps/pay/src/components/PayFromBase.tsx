@@ -13,9 +13,12 @@ import { formatToken } from "@tpl/shared/format";
 import { spokeGatewayAbi } from "@tpl/shared/generated";
 import type { Invoice } from "@tpl/shared/invoices";
 import type { Token } from "@tpl/shared/tokens";
-
-const box = "grid gap-4";
-const input = "field";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
+import { Input } from "@tpl/ui/atoms/Input";
+import { Result } from "@tpl/ui/atoms/Result";
+import { Field } from "@tpl/ui/molecules/Field";
 
 type Step = { state: "idle" } | { state: "busy"; label: string } | { state: "failed"; error: string };
 
@@ -29,11 +32,7 @@ export function OnTheWay({ payments, token }: { payments: SentPayment[]; token: 
         {payments.map((payment) => (
           <li key={payment.messageId}>
             {formatToken(payment.amount, token.decimals)} {token.symbol} left Base Sepolia.{" "}
-            {ccipMessage(payment.messageId) && (
-              <a className="link" href={ccipMessage(payment.messageId)} target="_blank" rel="noreferrer">
-                Follow it
-              </a>
-            )}
+            <ExternalLink href={ccipMessage(payment.messageId)}>Follow it</ExternalLink>
           </li>
         ))}
       </ul>
@@ -138,41 +137,35 @@ export function PayFromBase({
   const busy = step.state === "busy";
   const ready = check.ok && problem === null && fee !== undefined;
   return (
-    <section className={box}>
+    <section className="grid gap-4">
       <h2 className="font-semibold">Pay from Base Sepolia</h2>
-      <label className="grid gap-1">
-        <span className="text-muted-foreground">Amount ({token.symbol})</span>
-        <input className={input} inputMode="decimal" value={amountText} disabled={busy} onChange={(e) => setAmountText(e.target.value)} />
-      </label>
+      <Field tight label={`Amount (${token.symbol})`}>
+        <Input inputMode="decimal" value={amountText} disabled={busy} onChange={(e) => setAmountText(e.target.value)} />
+      </Field>
       {fee !== undefined && (
         <p data-testid="ccip-fee">
           Cross-chain fee: about {formatFee(fee)}, on top of the amount. Your wallet sends 10% more in case it moves; what isn&apos;t used comes
           straight back.
         </p>
       )}
-      {check.ok && feeError && <p className="text-destructive">Couldn&apos;t get the cross-chain fee. Try again in a moment.</p>}
+      {check.ok && feeError && <ErrorText>Couldn&apos;t get the cross-chain fee. Try again in a moment.</ErrorText>}
       {warnings.map((w) => (
         <p key={w} className="text-warning">
           {w}
         </p>
       ))}
-      {problem && <p className="text-destructive">{problem}</p>}
-      <button className="btn btn-main w-full" aria-busy={busy} disabled={!ready || busy} onClick={pay}>
+      <ErrorText>{problem}</ErrorText>
+      <Button kind="main" className="w-full" busy={busy} disabled={!ready} onClick={pay}>
         {busy ? step.label : `Pay ${amountText} ${token.symbol}`}
-      </button>
+      </Button>
       {ready && needsApproval && !busy && (
         <p className="text-xs text-muted-foreground">Two confirmations: approve exactly this amount for the payment gateway, then pay.</p>
       )}
-      {step.state === "failed" && <p className="text-destructive">{step.error}</p>}
+      {step.state === "failed" && <ErrorText>{step.error}</ErrorText>}
       {sentTx && (
-        <p className="result-ok" data-testid="sent-result">
-          Sent from Base Sepolia.{" "}
-          {spokeExplorerTx(sentTx) && (
-            <a className="link" href={spokeExplorerTx(sentTx)} target="_blank" rel="noreferrer">
-              View the transaction
-            </a>
-          )}
-        </p>
+        <Result data-testid="sent-result">
+          Sent from Base Sepolia. <ExternalLink href={spokeExplorerTx(sentTx)}>View the transaction</ExternalLink>
+        </Result>
       )}
     </section>
   );

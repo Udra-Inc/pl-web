@@ -19,9 +19,12 @@ export function formatUsd18(usd18: bigint): string {
 /** A token amount in its smallest unit → "1,234.5678" (at most 4 decimals shown). */
 export function formatToken(amount: bigint, decimals: number): string {
   const MAX_SHOWN_DECIMALS = 4;
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: MAX_SHOWN_DECIMALS }).format(
-    Number(formatUnits(amount, decimals)),
-  );
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: MAX_SHOWN_DECIMALS }).format(Number(formatUnits(amount, decimals)));
+}
+
+/** Chain time in seconds → "2026-01-31", in UTC. */
+export function formatDay(seconds: bigint): string {
+  return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
 }
 
 /** "0x1234…abcd" */

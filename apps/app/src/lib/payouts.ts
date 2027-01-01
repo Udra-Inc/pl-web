@@ -1,6 +1,6 @@
 import { formatUnits, type Address, type Hex } from "viem";
 import { chainName, SPOKE_SELECTOR } from "@tpl/shared/policy";
-import { spokeToken, tokenByAddress, TOKENS, type Token } from "@tpl/shared/tokens";
+import { spokeToken, type Token, tokenByAddress, TOKENS } from "@tpl/shared/tokens";
 import { describePayments, type Call, type Payout } from "./proposal";
 
 /**
@@ -54,7 +54,9 @@ export function payoutProblems(input: { payouts: Payout[]; quotes: bigint[]; saf
   payouts.forEach((payout, i) => {
     const quote = quotes[i];
     if (quote !== undefined && quote > payout.maxFee) {
-      problems.push(`The cross-chain fee is now ${eth(quote)}, more than the ${eth(payout.maxFee)} this proposal allows: wait for it to fall, or propose again`);
+      problems.push(
+        `The cross-chain fee is now ${eth(quote)}, more than the ${eth(payout.maxFee)} this proposal allows: wait for it to fall, or propose again`,
+      );
     }
   });
   const needed = payouts.reduce((sum, payout) => sum + payout.maxFee, 0n);

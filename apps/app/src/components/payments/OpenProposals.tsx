@@ -1,11 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
-import { Loading, Quiet } from "@/components/Card";
 import { PaymentSummary } from "@/components/payments/PaymentSummary";
 import { api, OPEN_PROPOSALS_KEY, type StoredProposal } from "@/lib/api";
-import { shortReason } from "@/lib/logScan";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Loading } from "@tpl/ui/atoms/Loading";
+import { Tag } from "@tpl/ui/atoms/Tag";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Quiet } from "@tpl/ui/molecules/Section";
 
 /** How often the list asks the service again: new proposals and approvals show up without a reload. */
 const REFRESH_MS = 15_000;
@@ -33,7 +37,7 @@ export function OpenProposals({ onSelect }: { onSelect: (stored: StoredProposal)
   return (
     <Quiet title="Open proposals">
       {list.isPending && <Loading label="Asking the signature service…" />}
-      {list.error && <p className="text-sm text-destructive">{shortReason(list.error)}</p>}
+      {list.error && <ErrorText className="text-sm">{shortReason(list.error)}</ErrorText>}
       {list.data && list.data.length === 0 && (
         <p className="text-sm text-muted-foreground">Nothing waiting. A new proposal shows up here as soon as it is submitted.</p>
       )}
@@ -43,18 +47,19 @@ export function OpenProposals({ onSelect }: { onSelect: (stored: StoredProposal)
             <li key={stored.package.proposalId} className="row-item grid gap-2">
               <PaymentSummary calls={stored.package.calls} />
               <p className="text-xs text-muted-foreground">
-                Proposed by <span className="font-mono">
+                Proposed by{" "}
+                <span className="font-mono">
                   <AddressLink address={stored.package.proposal.proposer} />
-                </span> on{" "}
-                {new Date(stored.createdAt).toLocaleString()}
+                </span>{" "}
+                on {new Date(stored.createdAt).toLocaleString()}
               </p>
               <div className="flex flex-wrap items-center gap-3 text-sm">
-                <button className="btn-quiet" onClick={() => onSelect(stored)}>
+                <Button kind="quiet" onClick={() => onSelect(stored)}>
                   Review
-                </button>
-                <span className="tag">
+                </Button>
+                <Tag>
                   {stored.approvals.length} approval{stored.approvals.length === 1 ? "" : "s"} so far
-                </span>
+                </Tag>
               </div>
             </li>
           ))}

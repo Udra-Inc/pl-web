@@ -1,5 +1,4 @@
 import { formatUnits } from "viem";
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { formatToken, shortAddress } from "@tpl/shared/format";
 import { ccipAdapterAddress } from "@tpl/shared/generated";
@@ -7,6 +6,7 @@ import { routeProblem } from "@/lib/payouts";
 import { chainName } from "@tpl/shared/policy";
 import { describePayments, type Call } from "@/lib/proposal";
 import { tokenByAddress } from "@tpl/shared/tokens";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 
 const ETH_DECIMALS = 18;
 
@@ -40,7 +40,8 @@ export function PaymentSummary({ calls }: { calls: Call[] }) {
               <strong>
                 {formatToken(d.amount, token.decimals)} {token.symbol}
               </strong>{" "}
-              to <span className="font-mono">{shortAddress(d.to)}</span> <span className="font-mono break-all text-muted-foreground">
+              to <span className="font-mono">{shortAddress(d.to)}</span>{" "}
+              <span className="font-mono break-all text-muted-foreground">
                 (<AddressLink address={d.to} full />)
               </span>
             </li>
@@ -66,8 +67,8 @@ export function PaymentSummary({ calls }: { calls: Call[] }) {
               to <span className="font-mono">{shortAddress(d.payee)}</span> on <strong>{chainName(d.chainSelector)}</strong>{" "}
               <span className="font-mono break-all text-muted-foreground">
                 (<AddressLink address={d.payee} chain={d.chainSelector} full />)
-              </span>, with up to {formatUnits(d.maxFee, ETH_DECIMALS)} ETH for
-              the cross-chain fee
+              </span>
+              , with up to {formatUnits(d.maxFee, ETH_DECIMALS)} ETH for the cross-chain fee
             </li>
           );
         }

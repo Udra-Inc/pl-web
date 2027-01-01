@@ -1,9 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { encodeAbiParameters, encodeEventTopics, keccak256, stringToHex, zeroAddress, zeroHash, type Hex, type Log } from "viem";
 import { escrowAbi } from "@tpl/shared/generated";
-import { INVOICE_TOKENS, type Invoice } from "@tpl/shared/invoices";
+import { type Invoice, INVOICE_TOKENS } from "@tpl/shared/invoices";
 import { fetchVerifiedDocument } from "./document";
-import { checkPayment, docTokenFromHash, entryMessage, invoiceProblem, parseInvoiceId, payRoute, payToken, payWarnings, recordedEntryIds, remaining, type Payer } from "./pay";
+import {
+  checkPayment,
+  docTokenFromHash,
+  entryMessage,
+  invoiceProblem,
+  parseInvoiceId,
+  payRoute,
+  payToken,
+  payWarnings,
+  recordedEntryIds,
+  remaining,
+  type Payer,
+} from "./pay";
 
 const SEPOLIA = 16015286601757825753n;
 const BASE_SEPOLIA = 10344971235874465080n;
@@ -157,7 +169,9 @@ describe("reading the result", () => {
     expect(entryMessage({ state: 4, reason: stringToHex("OVERPAID", { size: 32 }) })).toBe("Rejected (OVERPAID): the money can be claimed back.");
     const reason = stringToHex("OVERPAID", { size: 32 });
     expect(entryMessage({ state: 4, reason, sourceChain: SEPOLIA })).toBe("Rejected (OVERPAID): the money can be claimed back.");
-    expect(entryMessage({ state: 4, reason, sourceChain: BASE_SEPOLIA })).toBe("Rejected (OVERPAID): the treasury sends the money back to Base Sepolia.");
+    expect(entryMessage({ state: 4, reason, sourceChain: BASE_SEPOLIA })).toBe(
+      "Rejected (OVERPAID): the treasury sends the money back to Base Sepolia.",
+    );
     expect(entryMessage({ state: 6, reason, sourceChain: BASE_SEPOLIA })).toBe("Refunded to Base Sepolia.");
   });
 });
@@ -193,8 +207,12 @@ describe("fetchVerifiedDocument", () => {
   });
 
   it("explains a bad link, a failing service and an unreachable one", async () => {
-    expect(await fetchVerifiedDocument("x", 7n, TOKEN, keccak256(PDF), respond(404, "{}"))).toMatchObject({ reason: expect.stringMatching(/isn't valid/) });
-    expect(await fetchVerifiedDocument("x", 7n, TOKEN, keccak256(PDF), respond(500, "{}"))).toMatchObject({ reason: "The document service failed (HTTP 500)." });
+    expect(await fetchVerifiedDocument("x", 7n, TOKEN, keccak256(PDF), respond(404, "{}"))).toMatchObject({
+      reason: expect.stringMatching(/isn't valid/),
+    });
+    expect(await fetchVerifiedDocument("x", 7n, TOKEN, keccak256(PDF), respond(500, "{}"))).toMatchObject({
+      reason: "The document service failed (HTTP 500).",
+    });
     const down = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
     expect(await fetchVerifiedDocument("x", 7n, TOKEN, keccak256(PDF), down)).toMatchObject({ reason: expect.stringMatching(/can't be reached/) });
   });

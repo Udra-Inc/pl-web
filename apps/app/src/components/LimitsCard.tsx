@@ -1,9 +1,10 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
-import { Quiet } from "@/components/Card";
 import { ENGINE, REFRESH_MS } from "@tpl/shared/contracts";
 import { formatUsd18, roleId } from "@tpl/shared/format";
+import { Row, Rows } from "@tpl/ui/molecules/Rows";
+import { Quiet } from "@tpl/ui/molecules/Section";
 
 /** Approval tiers per paying role (`PolicyEngineDecision` step 9) (W2). */
 export function LimitsCard() {
@@ -26,20 +27,16 @@ export function LimitsCard() {
   return (
     <Quiet title="Payment limits" isPending={isPending} error={error}>
       {data && (
-        <dl className="rows text-sm">
+        <Rows className="text-sm">
           {rows.flatMap(({ role, limits }) => [
-            <div key={role}>
-              <dt>{role} alone</dt>
-              <dd>{limits.autoLimitUsd === 0n ? "nothing" : `up to ${formatUsd18(limits.autoLimitUsd)}`}</dd>
-            </div>,
-            <div key={`${role}-approved`}>
-              <dt>
-                {role} with {limits.approvalsRequired} approvals
-              </dt>
-              <dd>up to {formatUsd18(limits.tier2LimitUsd)}</dd>
-            </div>,
+            <Row key={role} label={`${role} alone`}>
+              {limits.autoLimitUsd === 0n ? "nothing" : `up to ${formatUsd18(limits.autoLimitUsd)}`}
+            </Row>,
+            <Row key={`${role}-approved`} label={`${role} with ${limits.approvalsRequired} approvals`}>
+              up to {formatUsd18(limits.tier2LimitUsd)}
+            </Row>,
           ])}
-        </dl>
+        </Rows>
       )}
     </Quiet>
   );

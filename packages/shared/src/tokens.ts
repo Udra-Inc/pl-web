@@ -1,6 +1,7 @@
 import type { Address } from "viem";
 import { ccipBnmAddress, usdcAddress, wethAddress } from "./generated";
 import { HUB_CHAIN_ID, SPOKE_CHAIN_ID } from "./contracts";
+import { formatToken, shortAddress } from "./format";
 import { NATIVE_ETH } from "./policy";
 
 export type Token = { symbol: string; address: Address; decimals: number };
@@ -18,6 +19,12 @@ export const TOKENS: readonly Token[] = [
 
 export function tokenByAddress(address: Address): Token | undefined {
   return TOKENS.find((t) => t.address.toLowerCase() === address.toLowerCase());
+}
+
+/** "1,234.5 USDC"; a token we don't know has no decimals to go by, so its raw units. */
+export function formatMoney(amount: bigint, token: Address): string {
+  const known = tokenByAddress(token);
+  return known ? `${formatToken(amount, known.decimals)} ${known.symbol}` : `${amount} units of ${shortAddress(token)}`;
 }
 
 /** Tokens the CCIP lane carries (C06): the same token has another address on Base. */

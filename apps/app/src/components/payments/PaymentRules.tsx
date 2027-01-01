@@ -1,10 +1,11 @@
 "use client";
 
 import type { Hex } from "viem";
-import { Paws } from "@tpl/ui/molecules/Paws";
 import { useRules } from "@/hooks/useRules";
 import type { Call } from "@/lib/proposal";
 import { headline, type RuleState, type Verdict } from "@/lib/rules";
+import { Paws } from "@tpl/ui/molecules/Paws";
+import { Row, Rows } from "@tpl/ui/molecules/Rows";
 
 const COLOR: Record<RuleState, string> = {
   Pass: "text-success",
@@ -39,16 +40,21 @@ export function PaymentRules({
       </div>
       <div className="mt-auto">
         <h3 className="mb-2.5 text-sm text-muted-foreground">Rules checked</h3>
-        <dl className="rows text-sm">
+        <Rows className="text-sm">
           {rows.map(({ rule, detail, state }) => (
-            <div key={rule}>
-              <dt>
-                {rule} <span className="text-xs text-muted-foreground">{detail}</span>
-              </dt>
-              <dd className={COLOR[state]}>{state}</dd>
-            </div>
+            <Row
+              key={rule}
+              label={
+                <>
+                  {rule} <span className="text-xs text-muted-foreground">{detail}</span>
+                </>
+              }
+              className={COLOR[state]}
+            >
+              {state}
+            </Row>
           ))}
-        </dl>
+        </Rows>
       </div>
     </>
   );

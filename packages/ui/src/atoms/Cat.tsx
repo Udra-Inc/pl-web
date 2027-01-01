@@ -14,12 +14,12 @@ function Head({ awake }: { awake: boolean }) {
       <path d="M14 10 L38 26 Q44 40 34 52 Q22 60 10 54 Q8 34 14 10 Z" fill={ORANGE} />
       <path d="M86 10 L62 26 Q58 38 68 46 Q80 52 90 46 Q91 28 86 10 Z" fill={DARK} />
       {awake ? (
-        <>
+        <g className="cat-eyes">
           <circle cx="32" cy="57" r="8" fill={LINE} />
           <circle cx="68" cy="57" r="8" fill={LINE} />
           <circle cx="35" cy="54" r="2.6" fill="#ffffff" />
           <circle cx="71" cy="54" r="2.6" fill="#ffffff" />
-        </>
+        </g>
       ) : (
         <path d="M24 57 Q32 65 40 57 M60 57 Q68 65 76 57" fill="none" stroke={LINE} strokeWidth="4.5" strokeLinecap="round" />
       )}
@@ -28,10 +28,10 @@ function Head({ awake }: { awake: boolean }) {
   );
 }
 
-export function CatLogo({ className = "size-9" }: { className?: string }) {
+export function CatLogo({ awake = false, className = "size-9" }: { awake?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <Head awake={false} />
+      <Head awake={awake} />
     </svg>
   );
 }

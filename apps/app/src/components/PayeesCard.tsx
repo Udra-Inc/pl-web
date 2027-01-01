@@ -1,10 +1,11 @@
 "use client";
 
-import { AddressLink } from "@tpl/ui/molecules/AddressLink";
-import { Quiet } from "@/components/Card";
 import { usePayees } from "@/hooks/usePayees";
 import { isActive } from "@/lib/payees";
 import { chainName } from "@tpl/shared/policy";
+import { AddressLink } from "@tpl/ui/molecules/AddressLink";
+import { Row, Rows } from "@tpl/ui/molecules/Rows";
+import { Quiet } from "@tpl/ui/molecules/Section";
 
 /**
  * Who the treasury may pay, rebuilt from the engine's PayeeAdded / PayeeRemoved events since the deploy block
@@ -27,18 +28,13 @@ export function PayeesCard() {
       )}
       {payees.data && now !== undefined && payees.data.length === 0 && <p className="text-sm text-muted-foreground">No payees yet.</p>}
       {payees.data && now !== undefined && payees.data.length > 0 && (
-        <dl className="rows text-sm">
+        <Rows className="text-sm">
           {payees.data.map((row) => (
-            <div key={`${row.chainSelector}:${row.payee}`}>
-              <dt title={row.payee}>
-                <AddressLink address={row.payee} chain={row.chainSelector} />
-              </dt>
-              <dd>
-                {chainName(row.chainSelector)}, {isActive(row, now) ? "active" : <span className="text-warning">pending</span>}
-              </dd>
-            </div>
+            <Row key={`${row.chainSelector}:${row.payee}`} label={<AddressLink address={row.payee} chain={row.chainSelector} />} title={row.payee}>
+              {chainName(row.chainSelector)}, {isActive(row, now) ? "active" : <span className="text-warning">pending</span>}
+            </Row>
           ))}
-        </dl>
+        </Rows>
       )}
     </Quiet>
   );

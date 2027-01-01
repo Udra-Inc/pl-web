@@ -6,11 +6,13 @@ import { useConnection, usePublicClient, useReadContract, useWriteContract } fro
 import { ESCROW } from "@/hooks/useInvoices";
 import { SENT, useToast } from "@tpl/ui/molecules/Toasts";
 import { withGasMargin } from "@/lib/gas";
-import { shortReason } from "@/lib/logScan";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { ccipAdapterAbi, ccipAdapterAddress, escrowAbi } from "@tpl/shared/generated";
 import type { Entry } from "@tpl/shared/invoices";
 import { chainName } from "@tpl/shared/policy";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
 
 const ADAPTER = { address: ccipAdapterAddress[HUB_CHAIN_ID], abi: ccipAdapterAbi, chainId: HUB_CHAIN_ID } as const;
 
@@ -56,15 +58,15 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
   }
 
   return (
-    <span className="mt-1 grid gap-1">
-      <button
-        className="btn-quiet"
-        aria-busy={busy}
-        disabled={!address || chainId !== HUB_CHAIN_ID || busy || quote.data === undefined || paused.data !== false}
+    <div className="mt-1 grid gap-1">
+      <Button
+        kind="quiet"
+        busy={busy}
+        disabled={!address || chainId !== HUB_CHAIN_ID || quote.data === undefined || paused.data !== false}
         onClick={refund}
       >
         {busy ? "Waiting for your wallet…" : `Send back to ${destination}`}
-      </button>
+      </Button>
       {paused.data === true ? (
         <span className="text-xs text-warning">Sending to {destination} is paused: the refund waits until it reopens.</span>
       ) : (
@@ -72,7 +74,7 @@ export function RefundToBase({ entry, onSent }: { entry: Entry; onSent: (message
           <span className="text-xs text-muted-foreground">You pay the cross-chain fee: {formatUnits(quote.data, 18)} ETH.</span>
         )
       )}
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </span>
+      <ErrorText className="text-xs">{error}</ErrorText>
+    </div>
   );
 }

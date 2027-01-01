@@ -5,6 +5,7 @@ import { HUB_SELECTOR } from "@tpl/shared/policy";
 const OPERATOR = "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc";
 const APPROVER = "0x976EA74026E726554dB657fA54763abd0C3a0aa9";
 const OUTSIDER = "0xBcd4042DE499D14e55001CcbB24a551F3b954096"; // a payee: known to the treasury, but no role
+const PAY = "http://localhost:3102";
 
 async function openAs(browser: Browser, account: string, path: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -115,4 +116,18 @@ test("a zip renamed to .pdf is refused before the invoice exists; Clear makes th
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await page.getByLabel("Amount").fill("12");
   await expect(create).toBeEnabled();
+});
+
+test("an address that doesn't exist says so and leads back, in both apps", async ({ page }) => {
+  for (const [origin, button, title] of [
+    ["", "Go to the dashboard", "Udra Treasury Layer"],
+    [PAY, "Find your invoice", "Pay an invoice | Udra Treasury Layer"],
+  ] as const) {
+    const answer = await page.goto(`${origin}/no-such-page`);
+    expect(answer?.status()).toBe(404);
+    await expect(heading(page, "Page not found")).toBeVisible();
+    await expect(page).toHaveTitle("Page not found | Udra Treasury Layer");
+    await page.getByRole("link", { name: button }).click();
+    await expect(page).toHaveTitle(title);
+  }
 });

@@ -6,7 +6,10 @@ import { useConnect, useConnection, useSwitchChain } from "wagmi";
 import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortAddress } from "@tpl/shared/format";
 import { E2E_WALLET, reownProjectId } from "@/lib/wagmi";
-import { shortReason } from "@/lib/logScan";
+import { shortReason } from "@tpl/shared/errors";
+import { Button } from "@tpl/ui/atoms/Button";
+import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Tag } from "@tpl/ui/atoms/Tag";
 
 const noSubscription = () => () => {};
 
@@ -24,7 +27,7 @@ export function ConnectButton() {
   const isClient = useIsClient();
   if (E2E_WALLET) return isClient ? <E2eWallet /> : <ConnectPlaceholder />;
   if (!reownProjectId) {
-    return <span className="tag tag-warn">Set NEXT_PUBLIC_REOWN_PROJECT_ID to connect a wallet</span>;
+    return <Tag tone="warn">Set NEXT_PUBLIC_REOWN_PROJECT_ID to connect a wallet</Tag>;
   }
   // AppKit is created in the browser only (providers.tsx), so its hook must not run on the server.
   if (!isClient) return <ConnectPlaceholder />;
@@ -32,11 +35,7 @@ export function ConnectButton() {
 }
 
 function ConnectPlaceholder() {
-  return (
-    <button className="btn" disabled>
-      Connect wallet
-    </button>
-  );
+  return <Button disabled>Connect wallet</Button>;
 }
 
 function WalletButton() {
@@ -46,33 +45,27 @@ function WalletButton() {
 
   if (status !== "connected" || !address) {
     return (
-      <button
-        className="btn"
-        aria-busy={status === "connecting" || status === "reconnecting"}
+      <Button
+        busy={status === "connecting" || status === "reconnecting"}
         disabled={status === "connecting" || status === "reconnecting"}
         onClick={() => open()}
       >
         Connect wallet
-      </button>
+      </Button>
     );
   }
 
   return (
     <div className="flex items-center gap-3 text-sm">
       {chainId !== HUB_CHAIN_ID && (
-        <button
-          className="btn"
-          aria-busy={switchChain.isPending}
-          disabled={switchChain.isPending}
-          onClick={() => switchChain.mutate({ chainId: HUB_CHAIN_ID })}
-        >
+        <Button busy={switchChain.isPending} disabled={switchChain.isPending} onClick={() => switchChain.mutate({ chainId: HUB_CHAIN_ID })}>
           Switch to the hub chain
-        </button>
+        </Button>
       )}
-      <button className="btn-quiet" onClick={() => open({ view: "Account" })}>
+      <Button kind="quiet" onClick={() => open({ view: "Account" })}>
         {shortAddress(address)}
-      </button>
-      {switchChain.error && <span className="text-destructive">{shortReason(switchChain.error)}</span>}
+      </Button>
+      {switchChain.error && <ErrorText>{shortReason(switchChain.error)}</ErrorText>}
     </div>
   );
 }
@@ -85,7 +78,7 @@ function E2eWallet() {
   useEffect(() => {
     if (mock && status === "disconnected") connect({ connector: mock });
   }, [mock, status, connect]);
-  if (!mock) return <span className="tag tag-warn">E2E wallet: add ?as=0x… to the URL</span>;
+  if (!mock) return <Tag tone="warn">E2E wallet: add ?as=0x… to the URL</Tag>;
   return (
     <span className="font-mono text-sm" data-testid="e2e-wallet">
       {address ? shortAddress(address) : "connecting…"}
