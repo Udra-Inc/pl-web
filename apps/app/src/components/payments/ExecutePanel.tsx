@@ -1,53 +1,35 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import { parseEventLogs, type Hex, type PublicClient } from "viem";
+import { type Hex, parseEventLogs, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
 
-import { ADAPTER, readPayoutChecks, usePayoutChecks } from "@/hooks/usePayoutChecks";
+import { usePackageToExecute } from "@/hooks/usePackageToExecute";
+import { ADAPTER, readPayoutChecks } from "@/hooks/usePayoutChecks";
 import { PAYOUTS_KEY } from "@/hooks/usePayouts";
-import { nowSeconds, useStoredProposal } from "@/hooks/useStoredProposal";
-import { useVerdict } from "@/hooks/useVerdict";
+import { nowSeconds } from "@/hooks/useStoredProposal";
 import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 
 import { api, OPEN_PROPOSALS_KEY } from "@/lib/api";
 import { withGasMargin } from "@/lib/gas";
-import { payoutsIn, routeProblem } from "@/lib/payouts";
+import type { ProposalPackage } from "@/lib/proposal";
+import { chainProblems } from "@/lib/proposalChecks";
 import { headline } from "@/lib/rules";
-import { badSigners, chainProblems } from "@/lib/proposalChecks";
-import {
-  checkProposalPackage,
-  parseApprovalList,
-  parseProposalPackage,
-  sortApprovals,
-  type ApprovalPackage,
-  type ProposalPackage,
-  type SignedApproval,
-} from "@/lib/proposal";
 import { ccipMessage, explorerTx, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortAddress } from "@tpl/shared/format";
-import { ccipAdapterAddress, paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
+import { paymentModuleAbi, paymentModuleAddress } from "@tpl/shared/generated";
 
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
-import { TextArea } from "@tpl/ui/atoms/Input";
-import { Result } from "@tpl/ui/atoms/Result";
+import { PasteBox } from "@/components/payments/PasteBox";
+import { PaymentSummary } from "@/components/payments/PaymentSummary";
+import { PayoutNotes } from "@/components/payments/PayoutNotes";
+import { Button, ErrorText, ExternalLink, Result, TextArea } from "@tpl/ui/atoms";
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { ErrorList } from "@tpl/ui/molecules/ErrorList";
 import { Field } from "@tpl/ui/molecules/Field";
 import { Card } from "@tpl/ui/molecules/Section";
-import { PasteBox } from "@/components/payments/PasteBox";
-import { PayoutNotes } from "@/components/payments/PayoutNotes";
-import { PaymentSummary } from "@/components/payments/PaymentSummary";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
-const TRUSTED = { module: MODULE, chainId: HUB_CHAIN_ID, safe: treasurySafeAddress[HUB_CHAIN_ID], adapter: ccipAdapterAddress[HUB_CHAIN_ID] };
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /**
  * Step 3: anyone loads the proposal + its approvals (picked from Open proposals, or pasted) and executes; the module
@@ -74,54 +56,10 @@ export function ExecutePanel({
   const [executed, setExecuted] = useState<ProposalPackage["calls"] | null>(null); // what was just paid, for the confirmation
   const [sentToBase, setSentToBase] = useState<Hex[]>([]); // CCIP message ids of the payouts it sent, to follow them
 
-  let pkg: ProposalPackage | undefined;
-  let approvals: ApprovalPackage[] = [];
-  const problems: string[] = [];
-  if (proposalText.trim() !== "") {
-    try {
-      pkg = parseProposalPackage(proposalText);
-      problems.push(...checkProposalPackage(pkg, TRUSTED), ...payoutsIn(pkg.calls).flatMap((payout) => routeProblem(payout) ?? []));
-    } catch (e) {
-      problems.push(`Proposal: ${errorText(e)}`);
-    }
-  }
-  try {
-    approvals = parseApprovalList(approvalsText);
-  } catch (e) {
-    problems.push(`Approvals: ${errorText(e)}`);
-  }
-  const matching: SignedApproval[] = pkg
-    ? approvals.map((a) => a.signed).filter((s) => s.approval.proposalId === pkg.proposalId && s.approval.intentHash === pkg.proposal.intentHash)
-    : [];
-  if (pkg && matching.length < approvals.length) problems.push(`${approvals.length - matching.length} approval(s) are for another proposal`);
-  let sorted: SignedApproval[] = [];
-  try {
-    sorted = sortApprovals(matching);
-  } catch (e) {
-    problems.push(errorText(e));
-  }
-
-  // W11c: the CCIP fee and the lane, on both chains; only for a package that is fine by itself
-  const payouts = problems.length === 0 ? payoutsIn(pkg?.calls) : [];
-  const checks = usePayoutChecks(payouts);
-  const payoutReady = payouts.length === 0 || checks.data?.problems.length === 0;
-
-  // W3a: the module's record (executed, cancelled, expired) and each approval's real signer, before any transaction.
-  const stored = useStoredProposal(pkg?.proposalId);
-  if (pkg && stored.data) problems.push(...chainProblems(stored.data, pkg, nowSeconds()));
-  const signers = useQuery({
-    queryKey: ["approval-signers", MODULE, HUB_CHAIN_ID, pkg?.proposalId, approvalsText],
-    queryFn: () => badSigners(MODULE, HUB_CHAIN_ID, sorted),
-    enabled: sorted.length > 0,
-  });
-  for (const approver of signers.data ?? []) {
-    problems.push(`The approval from ${shortAddress(approver)} doesn't match its signature (edited, or signed by someone else): remove it`);
-  }
-  const checking = Boolean(pkg && (stored.isPending || (sorted.length > 0 && signers.isPending)));
-
-  const verdict = useVerdict(pkg?.calls, pkg?.proposal.role ?? `0x${"0".repeat(64)}`, pkg?.proposal.proposer);
-  const needed = verdict.data?.approvalsRequired ?? 0;
-  const enough = sorted.length >= needed;
+  const { pkg, sorted, problems, payouts, checks, payoutReady, stored, checking, verdict, needed, enough } = usePackageToExecute(
+    proposalText,
+    approvalsText,
+  );
 
   function clear() {
     setProposalText("");

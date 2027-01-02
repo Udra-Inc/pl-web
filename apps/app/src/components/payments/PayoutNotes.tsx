@@ -1,5 +1,6 @@
 import { shortReason } from "@tpl/shared/errors";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+
+import { ErrorText } from "@tpl/ui/atoms";
 
 /** What would stop (red) or delay (amber) a payout to Base if it was executed now (W11c). */
 export function PayoutNotes({ problems = [], warnings = [], error }: { problems?: string[]; warnings?: string[]; error?: Error | null }) {

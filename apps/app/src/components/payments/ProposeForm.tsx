@@ -1,63 +1,37 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatUnits } from "viem";
-import { useConnection, usePublicClient, useReadContract, useSignTypedData, useWriteContract } from "wagmi";
+import { useConnection, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
 
+import { useNewPayment } from "@/hooks/useNewPayment";
 import { usePayees } from "@/hooks/usePayees";
+import { useShareProposal } from "@/hooks/useShareProposal";
 import { useTransaction } from "@tpl/ui/hooks/useTransaction";
-import { ADAPTER, usePayoutChecks } from "@/hooks/usePayoutChecks";
-import { useVerdict } from "@/hooks/useVerdict";
 
-import { api, OPEN_PROPOSALS_KEY, shareProposal } from "@/lib/api";
 import { withGasMargin } from "@/lib/gas";
 import { isActive } from "@/lib/payees";
-import { LANE_TOKENS, maxFeeFor, payoutsIn } from "@/lib/payouts";
-import { chainName, HUB_SELECTOR, SPOKE_SELECTOR } from "@tpl/shared/policy";
-import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
-import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
-import { roleId, shortAddress } from "@tpl/shared/format";
-import { parseAmount } from "@tpl/shared/amount";
-import {
-  intentHash,
-  payoutCalls,
-  PROPOSAL_LIFETIME_SECONDS,
-  proposalPackage,
-  proposalTypedData,
-  randomNonce,
-  toJson,
-  transferCall,
-  type Call,
-  type Proposal,
-  type ProposalPackage,
-} from "@/lib/proposal";
-import { TOKENS } from "@tpl/shared/tokens";
+import { intentHash, type Proposal, PROPOSAL_LIFETIME_SECONDS, proposalPackage, proposalTypedData, randomNonce } from "@/lib/proposal";
+import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortReason } from "@tpl/shared/errors";
+import { roleId } from "@tpl/shared/format";
+import { paymentModuleAbi, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
 
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { Select } from "@tpl/ui/atoms/Input";
-import { Loading } from "@tpl/ui/atoms/Loading";
-import { Result } from "@tpl/ui/atoms/Result";
-import { AmountField } from "@tpl/ui/molecules/AmountField";
-import { CopyBox } from "@tpl/ui/molecules/CopyBox";
-import { Field } from "@tpl/ui/molecules/Field";
-import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
-import { etherscanLink } from "@tpl/ui/molecules/Toasts";
-import { BudgetStrip } from "@/components/BudgetStrip";
-import { PaymentSummary } from "@/components/payments/PaymentSummary";
+import { BudgetStrip } from "@/components/payments/BudgetStrip";
+import { PayeeSelect } from "@/components/payments/PayeeSelect";
 import { PaymentRules } from "@/components/payments/PaymentRules";
 import { PayoutNotes } from "@/components/payments/PayoutNotes";
-
+import { ProposalShared } from "@/components/payments/ProposalShared";
+import { Button, ErrorText, Loading } from "@tpl/ui/atoms";
+import { AmountField } from "@tpl/ui/molecules/AmountField";
+import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
+import { etherscanLink } from "@tpl/ui/molecules/Toasts";
 
 const MODULE = paymentModuleAddress[HUB_CHAIN_ID];
 const SAFE = treasurySafeAddress[HUB_CHAIN_ID];
 const OPERATOR = roleId("OPERATOR");
 const DENY = 2;
 const DEFAULT_TOKEN = "USDC";
-
-type Sharing = { state: "sharing" } | { state: "shared" } | { state: "failed"; error: string };
 
 /**
  * Step 1: an OPERATOR member picks a payee, token and amount, signs the EIP-712 Proposal and submits it (W3). Once it
@@ -68,49 +42,22 @@ type Sharing = { state: "sharing" } | { state: "shared" } | { state: "failed"; e
 export function ProposeForm() {
   const { address } = useConnection();
   const { payees, block } = usePayees();
+  const now = block.data?.timestamp;
+  const active = (payees.data ?? []).filter((p) => now !== undefined && isActive(p, now));
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const signTypedData = useSignTypedData();
   const writeContract = useWriteContract();
-  const queryClient = useQueryClient();
   const { busy, error, run, clearError } = useTransaction();
 
   const [payeeKey, setPayeeKey] = useState("");
   const [symbol, setSymbol] = useState(DEFAULT_TOKEN);
   const [amountText, setAmountText] = useState("");
-  const [proposed, setProposed] = useState<ProposalPackage | null>(null); // the last one: its result stays under the emptied form
-  const [sharing, setSharing] = useState<Sharing | null>(null);
-
-  const now = block.data?.timestamp;
-  const active = (payees.data ?? []).filter((p) => now !== undefined && isActive(p, now));
-  // The same address can be a payee on both chains, so the choice is chain + address
-  const keyOf = (p: { chainSelector: bigint; payee: string }) => `${p.chainSelector}:${p.payee}`;
-  const chosen = active.find((p) => keyOf(p) === payeeKey);
-  const payee = chosen?.payee;
-  const toBase = chosen?.chainSelector === SPOKE_SELECTOR;
-  const tokens = toBase ? LANE_TOKENS : TOKENS;
-  const token = tokens.find((t) => t.symbol === symbol) ?? tokens[0]!;
-  const amount = parseAmount(amountText, token.decimals);
-  const amountValue = amount.ok ? amount.value : undefined;
-
-  const quote = useReadContract({
-    ...ADAPTER,
-    chainId: HUB_CHAIN_ID,
-    functionName: "quotePayout",
-    args: payee && amountValue !== undefined ? [SPOKE_SELECTOR, payee, token.address, amountValue] : undefined,
-    query: { enabled: toBase && payee !== undefined && amountValue !== undefined, refetchInterval: REFRESH_MS },
+  const { calls, toBase, tokens, token, amount, quote, maxFee, verdict, checks, payoutReady } = useNewPayment(active, {
+    payeeKey,
+    symbol,
+    amountText,
   });
-  const maxFee = quote.data === undefined ? undefined : maxFeeFor(quote.data);
-  const calls = buildCalls();
-  const verdict = useVerdict(calls, OPERATOR, address);
-  const checks = usePayoutChecks(payoutsIn(calls));
-  const payoutReady = !toBase || checks.data?.problems.length === 0;
-
-  function buildCalls(): Call[] | undefined {
-    if (!payee || amountValue === undefined) return undefined;
-    if (!toBase) return [transferCall(token.address, payee, amountValue)];
-    if (maxFee === undefined) return undefined; // the fee is part of the calls
-    return payoutCalls(ADAPTER.address, { chainSelector: SPOKE_SELECTOR, payee, token: token.address, amount: amountValue, maxFee });
-  }
+  const { proposed, sharing, share, forget } = useShareProposal();
 
   function clear() {
     setPayeeKey("");
@@ -119,22 +66,9 @@ export function ProposeForm() {
     clearError();
   }
 
-  async function share(pkg: ProposalPackage) {
-    if (!api) return;
-    setSharing({ state: "sharing" });
-    try {
-      await shareProposal(api, pkg);
-      setSharing({ state: "shared" });
-      await queryClient.invalidateQueries({ queryKey: OPEN_PROPOSALS_KEY });
-    } catch (e) {
-      setSharing({ state: "failed", error: e instanceof Error ? e.message : String(e) });
-    }
-  }
-
   async function propose() {
     if (!calls || !address || now === undefined || !client) return;
-    setProposed(null);
-    setSharing(null);
+    forget();
     await run({ start: "Confirm twice in your wallet: sign the payment, then submit it.", failed: "The payment was not proposed." }, async (tx) => {
       const proposal: Proposal = {
         intentHash: intentHash(SAFE, HUB_CHAIN_ID, calls),
@@ -148,11 +82,9 @@ export function ProposeForm() {
       const gas = withGasMargin(await client.estimateContractGas({ ...call, account: address }));
       const hash = await writeContract.mutateAsync({ ...call, chainId: HUB_CHAIN_ID, gas });
       await tx.confirm(client, hash, `propose reverted (tx ${hash})`);
-      const pkg = proposalPackage(MODULE, HUB_CHAIN_ID, calls, proposal);
-      setProposed(pkg);
       tx.done("Your payment is proposed.", etherscanLink(hash));
       clear(); // ready for the next payment, and the same one can't be sent twice by a second click
-      void share(pkg);
+      void share(proposalPackage(MODULE, HUB_CHAIN_ID, calls, proposal));
     });
   }
 
@@ -170,22 +102,7 @@ export function ProposeForm() {
             <fieldset disabled={busy} className="contents">
               <AmountField amount={amountText} onAmount={setAmountText} token={token.symbol} tokens={tokens} onToken={setSymbol} />
               {amountText !== "" && !amount.ok && <ErrorText>{amount.error}</ErrorText>}
-              <Field label="Pay to">
-                <Select value={payeeKey} onChange={(e) => setPayeeKey(e.target.value)}>
-                  <option value="">Choose an approved payee</option>
-                  {[HUB_SELECTOR, SPOKE_SELECTOR].map((selector) => (
-                    <optgroup key={selector.toString()} label={`On ${chainName(selector)}`}>
-                      {active
-                        .filter((p) => p.chainSelector === selector)
-                        .map((p) => (
-                          <option key={keyOf(p)} value={keyOf(p)}>
-                            {shortAddress(p.payee)} ({p.payee})
-                          </option>
-                        ))}
-                    </optgroup>
-                  ))}
-                </Select>
-              </Field>
+              <PayeeSelect payees={active} value={payeeKey} onChange={setPayeeKey} />
               {toBase && quote.data !== undefined && maxFee !== undefined && (
                 <p data-testid="payout-fee" className="leading-relaxed text-muted-foreground">
                   Goes to Base Sepolia over CCIP. The fee is {formatUnits(quote.data, 18)} ETH now, paid by the Safe. The proposal allows up to{" "}
@@ -205,30 +122,7 @@ export function ProposeForm() {
             </fieldset>
           )}
           <ErrorText>{error}</ErrorText>
-          {proposed && sharing?.state === "sharing" && <p>Proposed on-chain. Sharing it with the approvers…</p>}
-          {proposed && sharing?.state === "shared" && (
-            <Result>
-              <p>Proposed and shared: approvers see it under Open proposals.</p>
-              <PaymentSummary calls={proposed.calls} />
-            </Result>
-          )}
-          {proposed && sharing?.state === "failed" && (
-            <div className="grid gap-2">
-              <ErrorText>Proposed on-chain, but not shared: {sharing.error}</ErrorText>
-              <Button kind="quiet" onClick={() => share(proposed)}>
-                Try sharing again
-              </Button>
-            </div>
-          )}
-          {proposed &&
-            (api ? (
-              <details>
-                <summary className="w-fit text-muted-foreground hover:text-foreground">Or copy the package by hand</summary>
-                <CopyBox label="Proposal package" text={toJson(proposed)} />
-              </details>
-            ) : (
-              <CopyBox label="Proposal package: send it to the approvers" text={toJson(proposed)} />
-            ))}
+          {proposed && <ProposalShared proposed={proposed} sharing={sharing} onRetry={() => share(proposed)} />}
         </Half>
         <Half>
           <PaymentRules calls={calls} role={OPERATOR} verdict={calls && verdict.data} empty="Enter a payment to check it" />

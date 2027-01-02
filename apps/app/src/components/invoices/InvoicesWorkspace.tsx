@@ -1,9 +1,10 @@
 "use client";
 
+import { useInvoices } from "@/hooks/useInvoices";
+import { useAccess } from "@/hooks/useMyRoles";
+
 import { CreateInvoiceForm } from "@/components/invoices/CreateInvoiceForm";
 import { InvoiceList } from "@/components/invoices/InvoiceList";
-import { useAccess } from "@/hooks/useMyRoles";
-import { useInvoices } from "@/hooks/useInvoices";
 
 /** The invoices page (W7): create (operators, W12), then the list. One read of the chain feeds both. */
 export function InvoicesWorkspace() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatUnits, parseEventLogs, type Hex } from "viem";
+import { formatUnits, type Hex, parseEventLogs } from "viem";
 import { useConnection, usePublicClient, useReadContract, useWriteContract } from "wagmi";
 
 import { ESCROW } from "@/hooks/useInvoices";
@@ -9,11 +9,10 @@ import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 import { withGasMargin } from "@/lib/gas";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { ccipAdapterAbi, ccipAdapterAddress, escrowAbi } from "@tpl/shared/generated";
-import { chainName } from "@tpl/shared/policy";
 import type { Entry } from "@tpl/shared/invoices";
+import { chainName } from "@tpl/shared/policy";
 
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
+import { Button, ErrorText } from "@tpl/ui/atoms";
 
 const ADAPTER = { address: ccipAdapterAddress[HUB_CHAIN_ID], abi: ccipAdapterAbi, chainId: HUB_CHAIN_ID } as const;
 

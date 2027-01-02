@@ -1,7 +1,7 @@
 import { HUB_CHAIN, HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { escrowAddress } from "@tpl/shared/generated";
-import { Button } from "@tpl/ui/atoms/Button";
-import { Input } from "@tpl/ui/atoms/Input";
+
+import { Button, Input } from "@tpl/ui/atoms";
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { CatPanel } from "@tpl/ui/molecules/SplitPanel";
 

@@ -53,6 +53,7 @@ const RULES = [
         return "packages/ui is looks only";
       const atoms = join(ui, "src", "atoms");
       if (isInside(file, atoms) && (isPackage(spec, "@tpl/ui") || (target && !isInside(target, atoms)))) return "an atom uses only other atoms";
+      if (target === atoms) return "inside packages/ui, import the atom's own file";
     },
   },
   {

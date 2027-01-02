@@ -30,6 +30,11 @@ export function currentPayees(events: PayeeEvent[]): PayeeRow[] {
   return [...rows.values()];
 }
 
+/** Chain + address: the same address can be a payee on both chains. */
+export function payeeKeyOf(row: Pick<PayeeRow, "chainSelector" | "payee">): string {
+  return `${row.chainSelector}:${row.payee}`;
+}
+
 /** Active once `now >= activatesAt` (the engine's activation delay, D12). */
 export function isActive(row: PayeeRow, now: bigint): boolean {
   return now >= row.activatesAt;

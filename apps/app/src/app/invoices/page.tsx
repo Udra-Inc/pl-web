@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+
 import { InvoicesWorkspace } from "@/components/invoices/InvoicesWorkspace";
 import { Page } from "@/components/shell/Page";
 

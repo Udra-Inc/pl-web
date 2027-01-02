@@ -31,6 +31,21 @@ Two apps and two shared packages (npm workspaces):
 (`scripts/check-boundaries.mjs`, run by `npm run lint`): code both need goes in `packages/shared`, or `packages/ui` for looks. In production the two apps live on separate origins (`app.` and `pay.`), so a bug on a payer page
 can't run where approvers sign (D66).
 
+Where a component goes (D90):
+
+| It… | Goes in |
+|---|---|
+| is one piece (a button, a tag, an input) | `packages/ui/src/atoms` |
+| combines atoms and gets everything through props | `packages/ui/src/molecules` |
+| reads the chain, the API or the wallet | the app that needs it: `src/components/<feature>` |
+
+A component that sends something to the wallet uses `useTransaction` (`packages/ui/src/hooks`): it locks the form, follows
+the request in a message, shows why it failed and unlocks. Long reads and checks go in the app's `src/hooks`.
+
+Imports come in four blocks with a blank line between: packages, hooks, `lib` and shared, then what is drawn, with `@tpl/ui`
+last. The apps take atoms from one place, `import { Button, Tag } from "@tpl/ui/atoms"`; molecules are imported by file,
+because some of them run only in the browser.
+
 ## Toolchain
 
 | Item | Version |

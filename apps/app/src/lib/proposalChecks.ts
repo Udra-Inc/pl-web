@@ -1,10 +1,20 @@
 import { getAddress, recoverTypedDataAddress, type Address, type Hex } from "viem";
+import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
+import { ccipAdapterAddress, paymentModuleAddress, treasurySafeAddress } from "@tpl/shared/generated";
 import { approvalTypedData, type ProposalPackage, type SignedApproval } from "./proposal";
 
 /**
  * Checks the Approve and Execute panels run before asking a wallet for anything (W3a). Web-only on purpose:
  * `proposal.ts` is the copy shared with `pl-backend` and changes only in both repos together (D67).
  */
+
+/** The contracts a package must be made for: ours, never the ones it names itself. */
+export const TRUSTED = {
+  module: paymentModuleAddress[HUB_CHAIN_ID],
+  chainId: HUB_CHAIN_ID,
+  safe: treasurySafeAddress[HUB_CHAIN_ID],
+  adapter: ccipAdapterAddress[HUB_CHAIN_ID],
+};
 
 /** PaymentModule `ProposalStatus` (NONE, OPEN, EXECUTED, CANCELLED). */
 export const PROPOSAL_STATUS = { NONE: 0, OPEN: 1, EXECUTED: 2, CANCELLED: 3 } as const;

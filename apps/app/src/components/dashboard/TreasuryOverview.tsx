@@ -1,15 +1,16 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
-import { useBudgets, useSafeUsdc, type Budget } from "@/hooks/useBudgets";
+
+import { type Budget, useBudgets, useSafeUsdc } from "@/hooks/useBudgets";
+
 import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
+import { shortReason } from "@tpl/shared/errors";
 import { formatToken, formatUsd18, roleId } from "@tpl/shared/format";
 import { treasurySafeAddress } from "@tpl/shared/generated";
 import { PAUSE_SCOPES } from "@tpl/shared/policy";
-import { shortReason } from "@tpl/shared/errors";
-import { Amount } from "@tpl/ui/atoms/Amount";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { Loading } from "@tpl/ui/atoms/Loading";
+
+import { Amount, ErrorText, Loading } from "@tpl/ui/atoms";
 import { AddressLink } from "@tpl/ui/molecules/AddressLink";
 import { Half, SplitPanel } from "@tpl/ui/molecules/SplitPanel";
 

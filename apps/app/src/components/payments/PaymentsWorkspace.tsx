@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import type { Address } from "viem";
-import { BudgetStrip } from "@/components/BudgetStrip";
+
+import { useAccess } from "@/hooks/useMyRoles";
+
+import { approvalsText, type StoredProposal } from "@/lib/api";
+import { toJson } from "@/lib/proposal";
+
 import { ApprovePanel } from "@/components/payments/ApprovePanel";
+import { BudgetStrip } from "@/components/payments/BudgetStrip";
 import { ExecutePanel } from "@/components/payments/ExecutePanel";
 import { OpenProposals } from "@/components/payments/OpenProposals";
 import { PayoutsCard } from "@/components/payments/PayoutsCard";
 import { ProposeForm } from "@/components/payments/ProposeForm";
-import { useAccess } from "@/hooks/useMyRoles";
-import { approvalsText, type StoredProposal } from "@/lib/api";
-import { toJson } from "@/lib/proposal";
 
 type Picked = { key: number; proposal: string; approvals: string; signers?: Address[] };
 const NOTHING: Picked = { key: 0, proposal: "", approvals: "" };

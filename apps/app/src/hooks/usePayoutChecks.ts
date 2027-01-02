@@ -3,13 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Address, PublicClient } from "viem";
 import { usePublicClient } from "wagmi";
-import { ccipAdapterAbi, ccipAdapterAddress, treasurySafeAddress } from "@tpl/shared/generated";
+
+import { type PayoutLane, payoutProblems, payoutWarnings } from "@/lib/payouts";
+import type { Payout } from "@/lib/proposal";
+import { SPOKE, spokeClient } from "@/lib/spokeClient";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
+import { ccipAdapterAbi, ccipAdapterAddress, treasurySafeAddress } from "@tpl/shared/generated";
 import { HUB_SELECTOR, SPOKE_SELECTOR } from "@tpl/shared/policy";
 import { spokeToken, tokenByAddress } from "@tpl/shared/tokens";
-import type { Payout } from "@/lib/proposal";
-import { payoutProblems, payoutWarnings, type PayoutLane } from "@/lib/payouts";
-import { SPOKE, spokeClient } from "@/lib/spokeClient";
 
 export const ADAPTER = { address: ccipAdapterAddress[HUB_CHAIN_ID], abi: ccipAdapterAbi } as const;
 

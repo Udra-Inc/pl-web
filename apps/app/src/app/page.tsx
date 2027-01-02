@@ -1,8 +1,8 @@
-import { LimitsCard } from "@/components/LimitsCard";
-import { PayeesCard } from "@/components/PayeesCard";
-import { PricesCard } from "@/components/PricesCard";
+import { LimitsCard } from "@/components/dashboard/LimitsCard";
+import { PayeesCard } from "@/components/dashboard/PayeesCard";
+import { PricesCard } from "@/components/dashboard/PricesCard";
+import { TreasuryOverview } from "@/components/dashboard/TreasuryOverview";
 import { Page } from "@/components/shell/Page";
-import { TreasuryOverview } from "@/components/TreasuryOverview";
 
 export default function Home() {
   return (

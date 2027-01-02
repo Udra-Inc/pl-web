@@ -3,13 +3,13 @@
 import { useAppKit } from "@reown/appkit/react";
 import { useEffect, useSyncExternalStore } from "react";
 import { useConnect, useConnection, useSwitchChain } from "wagmi";
-import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
-import { shortAddress } from "@tpl/shared/format";
+
 import { E2E_WALLET, reownProjectId } from "@/lib/wagmi";
+import { HUB_CHAIN_ID } from "@tpl/shared/contracts";
 import { shortReason } from "@tpl/shared/errors";
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { Tag } from "@tpl/ui/atoms/Tag";
+import { shortAddress } from "@tpl/shared/format";
+
+import { Button, ErrorText, Tag } from "@tpl/ui/atoms";
 
 const noSubscription = () => () => {};
 
@@ -22,8 +22,9 @@ function useIsClient() {
   );
 }
 
-/** Opens the AppKit wallet modal, shows who is connected, and offers a switch when on the wrong chain (W1, D65). */
-export function ConnectButton() {
+/** Opens the AppKit wallet modal, shows who is connected, and offers a switch when on the wrong chain (W8; copy of the
+ * internal app's W1 button, kept separate per D66). `chainId`: the chain this page needs; Base for some invoices. */
+export function ConnectButton({ chainId = HUB_CHAIN_ID }: { chainId?: number }) {
   const isClient = useIsClient();
   if (E2E_WALLET) return isClient ? <E2eWallet /> : <ConnectPlaceholder />;
   if (!reownProjectId) {
@@ -31,14 +32,14 @@ export function ConnectButton() {
   }
   // AppKit is created in the browser only (providers.tsx), so its hook must not run on the server.
   if (!isClient) return <ConnectPlaceholder />;
-  return <WalletButton />;
+  return <WalletButton wanted={chainId} />;
 }
 
 function ConnectPlaceholder() {
   return <Button disabled>Connect wallet</Button>;
 }
 
-function WalletButton() {
+function WalletButton({ wanted }: { wanted: number }) {
   const { open } = useAppKit();
   const { address, chainId, status } = useConnection();
   const switchChain = useSwitchChain();
@@ -57,9 +58,9 @@ function WalletButton() {
 
   return (
     <div className="flex items-center gap-3 text-sm">
-      {chainId !== HUB_CHAIN_ID && (
-        <Button busy={switchChain.isPending} disabled={switchChain.isPending} onClick={() => switchChain.mutate({ chainId: HUB_CHAIN_ID })}>
-          Switch to the hub chain
+      {chainId !== wanted && (
+        <Button busy={switchChain.isPending} disabled={switchChain.isPending} onClick={() => switchChain.mutate({ chainId: wanted })}>
+          Switch network
         </Button>
       )}
       <Button kind="quiet" onClick={() => open({ view: "Account" })}>

@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useBlock, useReadContracts } from "wagmi";
+
+import { type Entry, ENTRY_LIMIT, type Invoice, INVOICE_LIMIT, newestIds } from "@/lib/invoices";
 import { HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
 import { escrowAbi, escrowAddress, invoiceRegistryAbi, invoiceRegistryAddress } from "@tpl/shared/generated";
-import { ENTRY_LIMIT, INVOICE_LIMIT, newestIds, type Entry, type Invoice } from "@/lib/invoices";
 
 export const REGISTRY = { address: invoiceRegistryAddress[HUB_CHAIN_ID], abi: invoiceRegistryAbi, chainId: HUB_CHAIN_ID } as const;
 export const ESCROW = { address: escrowAddress[HUB_CHAIN_ID], abi: escrowAbi, chainId: HUB_CHAIN_ID } as const;
@@ -50,10 +51,7 @@ export function useInvoices() {
     : undefined;
 
   /** Read everything again now, after a create or a cancel, instead of waiting for the next refresh. */
-  const refresh = useCallback(
-    () => queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "readContracts" }),
-    [queryClient],
-  );
+  const refresh = useCallback(() => queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "readContracts" }), [queryClient]);
 
   return {
     invoices,

@@ -4,6 +4,7 @@ import { createAppKit } from "@reown/appkit/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
+
 import { networks, reownProjectId, wagmiAdapter, wagmiConfig } from "@/lib/wagmi";
 
 // The wallet modal, created once per page load, in the browser only: on the server AppKit would try to fetch its

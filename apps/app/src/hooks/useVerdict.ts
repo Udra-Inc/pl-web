@@ -2,9 +2,10 @@
 
 import type { Address, Hex } from "viem";
 import { useReadContract } from "wagmi";
-import { treasurySafeAddress } from "@tpl/shared/generated";
-import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
+
 import type { Call } from "@/lib/proposal";
+import { ENGINE, HUB_CHAIN_ID, REFRESH_MS } from "@tpl/shared/contracts";
+import { treasurySafeAddress } from "@tpl/shared/generated";
 
 /**
  * What the engine would decide for these calls right now (`evaluate`, a free read), for the given role and

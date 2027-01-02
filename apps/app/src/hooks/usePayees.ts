@@ -4,19 +4,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { getAbiItem } from "viem";
 import { useBlock, usePublicClient } from "wagmi";
-import { deployBlock, policyEngineAbi, policyEngineAddress } from "@tpl/shared/generated";
-import { HUB_CHAIN_ID, REFRESH_MS, RPC_LABEL } from "@tpl/shared/contracts";
+
 import { byChainOrder } from "@/lib/logs";
-import { loadCache, nextCache, saveCache, scanRanges, scanStart, ScanError, type ScanProgress } from "@/lib/logScan";
+import { loadCache, nextCache, saveCache, ScanError, type ScanProgress, scanRanges, scanStart } from "@/lib/logScan";
 import { currentPayees, type PayeeEvent } from "@/lib/payees";
+import { HUB_CHAIN_ID, REFRESH_MS, RPC_LABEL } from "@tpl/shared/contracts";
+import { deployBlock, policyEngineAbi, policyEngineAddress } from "@tpl/shared/generated";
 
 const PAYEE_REFRESH_MS = 60_000; // payees change rarely (time-locked); events cost more to read than a call
 const ENGINE = policyEngineAddress[HUB_CHAIN_ID];
 const CACHE_KEY = `tpl:payee-logs:v1:${HUB_CHAIN_ID}:${ENGINE.toLowerCase()}`;
-const PAYEE_EVENTS = [
-  getAbiItem({ abi: policyEngineAbi, name: "PayeeAdded" }),
-  getAbiItem({ abi: policyEngineAbi, name: "PayeeRemoved" }),
-] as const;
+const PAYEE_EVENTS = [getAbiItem({ abi: policyEngineAbi, name: "PayeeAdded" }), getAbiItem({ abi: policyEngineAbi, name: "PayeeRemoved" })] as const;
 
 type PayeeLog = PayeeEvent & { blockNumber: bigint; logIndex: number };
 
@@ -61,7 +59,11 @@ export function usePayees() {
   const client = usePublicClient({ chainId: HUB_CHAIN_ID });
   const block = useBlock({ chainId: HUB_CHAIN_ID, query: { refetchInterval: REFRESH_MS } });
   const latest = block.data?.number;
-  const scanProgress = useSyncExternalStore(subscribe, () => progress, () => null);
+  const scanProgress = useSyncExternalStore(
+    subscribe,
+    () => progress,
+    () => null,
+  );
 
   const payees = useQuery({
     queryKey: ["payees", HUB_CHAIN_ID, ENGINE],

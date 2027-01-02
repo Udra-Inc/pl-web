@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+
 import { useToast } from "../molecules/Toasts";
-import { runTransaction, type RunOptions, type Transaction } from "./transaction";
+import { type RunOptions, runTransaction, type Transaction } from "./transaction";
 
 /**
  * Every button that needs the wallet works through this: lock the form, follow the request in a message, show why it

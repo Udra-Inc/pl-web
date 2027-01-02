@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { erc20Abi, formatUnits, parseEventLogs, type Hex, type PublicClient } from "viem";
+import { erc20Abi, formatUnits, type Hex, parseEventLogs, type PublicClient } from "viem";
 import { useConnection, usePublicClient, useWriteContract } from "wagmi";
 
 import { REGISTRY, SPOKE } from "@/hooks/useInvoice";
@@ -9,41 +9,15 @@ import { readOnTheWay, useSpokeQuote } from "@/hooks/useSpokePayment";
 import { mined } from "@tpl/ui/hooks/transaction";
 import { useTransaction } from "@tpl/ui/hooks/useTransaction";
 
-import { feeToSend, formatFee, spokeProblem, spokeWarnings, totalAmount, type SentPayment } from "@/lib/crossChain";
-import { checkPayment, payWarnings, remaining, type Payer } from "@/lib/pay";
-import { ccipMessage, HUB_CHAIN_ID, SPOKE_CHAIN_ID, spokeExplorerTx } from "@tpl/shared/contracts";
-import { formatToken } from "@tpl/shared/format";
+import { feeToSend, formatFee, spokeProblem, spokeWarnings, totalAmount } from "@/lib/crossChain";
+import { checkPayment, type Payer, payWarnings, remaining } from "@/lib/pay";
+import { HUB_CHAIN_ID, SPOKE_CHAIN_ID, spokeExplorerTx } from "@tpl/shared/contracts";
 import { spokeGatewayAbi } from "@tpl/shared/generated";
 import type { Invoice } from "@tpl/shared/invoices";
 import type { Token } from "@tpl/shared/tokens";
 
-import { Button } from "@tpl/ui/atoms/Button";
-import { ErrorText } from "@tpl/ui/atoms/ErrorText";
-import { ExternalLink } from "@tpl/ui/atoms/ExternalLink";
-import { Input } from "@tpl/ui/atoms/Input";
-import { Result } from "@tpl/ui/atoms/Result";
+import { Button, ErrorText, ExternalLink, Input, Result } from "@tpl/ui/atoms";
 import { Field } from "@tpl/ui/molecules/Field";
-
-/** Payments that left Base and are still travelling: shown to anyone who opens the invoice, so nobody pays it twice. */
-export function OnTheWay({ payments, token }: { payments: SentPayment[]; token: Token }) {
-  if (payments.length === 0) return null;
-  return (
-    <section className="grid gap-2 rounded-lg bg-warning-soft p-4" data-testid="on-the-way">
-      <h2 className="font-semibold">On its way from Base</h2>
-      <ul className="grid gap-1">
-        {payments.map((payment) => (
-          <li key={payment.messageId}>
-            {formatToken(payment.amount, token.decimals)} {token.symbol} left Base Sepolia.{" "}
-            <ExternalLink href={ccipMessage(payment.messageId)}>Follow it</ExternalLink>
-          </li>
-        ))}
-      </ul>
-      <p className="text-muted-foreground">
-        It often takes 15 to 30 minutes to reach the treasury. This page updates by itself; you can also close it, the payment carries on.
-      </p>
-    </section>
-  );
-}
 
 /**
  * Pay a hub invoice from Base (W11b): approve exactly this amount for our gateway there, then `payInvoice` with the CCIP
